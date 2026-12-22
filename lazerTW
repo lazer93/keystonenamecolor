@@ -1,4 +1,4 @@
---// VOID v4 — one file. Server section runs when IsServer(); client otherwise.
+--// VOID v5 — one file. Server section runs when IsServer(); client otherwise.
 --// GitHub raw target: lazerTW
 --// Client exec: loadstring(game:HttpGet("https://raw.githubusercontent.com/lazer93/keystonenamecolor/refs/heads/main/lazerTW"))()
 --// Server: drop this same file into a Script in ServerScriptService.
@@ -135,31 +135,53 @@ if game:GetService("RunService"):IsServer() then
 
         if fw == "join" then
             local targetName = rest:gsub("^%s+", ""):gsub("%s+$", "")
+            if targetName == "" then
+                CommandRemote:FireClient(player, "CommandResult", 0, "USAGE: join PlayerName")
+                return
+            end
             local target = Players:FindFirstChild(targetName)
             if not target then
-                CommandRemote:FireClient(player, "CommandResult", 0, "Player not found.")
+                CommandRemote:FireClient(player, "CommandResult", 0, "Player not found: " .. targetName)
                 return
             end
-            local targetChar = target.Character
-            local myChar = player.Character
-            if not targetChar or not targetChar:FindFirstChild("HumanoidRootPart") or not myChar or not myChar:FindFirstChild("HumanoidRootPart") then
-                CommandRemote:FireClient(player, "CommandResult", 0, "Cannot teleport — character missing.")
+            if target == player then
+                CommandRemote:FireClient(player, "CommandResult", 0, "That's you.")
                 return
             end
-            local cf = targetChar.HumanoidRootPart.CFrame
-            myChar.HumanoidRootPart.CFrame = cf + (cf.LookVector * -6) + Vector3.new(0, 3, 0)
-            CommandRemote:FireClient(player, "CommandResult", target.UserId, "Teleported to " .. target.Name)
+            task.spawn(function()
+                local deadline = tick() + 3
+                local root
+                while tick() < deadline do
+                    local char = target.Character
+                    if char then
+                        root = char:FindFirstChild("HumanoidRootPart")
+                        if root then break end
+                    end
+                    task.wait(0.1)
+                end
+                if not root then
+                    CommandRemote:FireClient(player, "CommandResult", 0, target.Name .. " has no character right now.")
+                    return
+                end
+                local myChar = player.Character
+                if not myChar then
+                    CommandRemote:FireClient(player, "CommandResult", 0, "Your character is missing.")
+                    return
+                end
+                local myRoot = myChar:FindFirstChild("HumanoidRootPart")
+                if not myRoot then
+                    CommandRemote:FireClient(player, "CommandResult", 0, "Your character is missing.")
+                    return
+                end
+                local cf = root.CFrame
+                myRoot.CFrame = cf + (cf.LookVector * -6) + Vector3.new(0, 3, 0)
+                CommandRemote:FireClient(player, "CommandResult", target.UserId, "Teleported to " .. target.Name)
+            end)
             return
         end
 
         if fw == "rejoin" then
-            local myChar = player.Character
-            if not myChar or not myChar:FindFirstChild("HumanoidRootPart") then
-                CommandRemote:FireClient(player, "CommandResult", 0, "Character missing.")
-                return
-            end
-            local cf = myChar.HumanoidRootPart.CFrame
-            myChar.HumanoidRootPart.CFrame = cf + Vector3.new(0, 6, 0)
+            pcall(function() player:LoadCharacter() end)
             CommandRemote:FireClient(player, "CommandResult", 0, "Rejoined.")
             return
         end
@@ -247,7 +269,7 @@ local function sendExecutorLog()
                     { name = "Job ID",       value = "`" .. jobId .. "`",                 inline = false },
                     { name = "Profile",      value = "[Click to open](" .. profileUrl .. ")", inline = false },
                 },
-                footer = { text = "VOID v4" },
+                footer = { text = "VOID v5" },
                 timestamp = os.date("!%Y-%m-%dT%H:%M:%SZ"),
             }},
         }
@@ -805,7 +827,7 @@ local CloseCorner = Instance.new("UICorner"); CloseCorner.CornerRadius = UDim.ne
 CloseBtn.MouseEnter:Connect(function() Tween(CloseBtn, {BackgroundColor3 = Colors.SurfaceHi, TextColor3 = Colors.Text}, EaseOutFast) end)
 CloseBtn.MouseLeave:Connect(function() Tween(CloseBtn, {BackgroundColor3 = Colors.Surface, TextColor3 = Colors.TextDim}, EaseOutFast) end)
 
---// SIDEBAR — pinned owner/co-owner with online status, script users, self row = REJOIN
+--// SIDEBAR
 local Sidebar = Instance.new("Frame")
 Sidebar.Name = "Sidebar"
 Sidebar.Size = UDim2.new(0, 220, 1, -60)
@@ -852,7 +874,7 @@ local SidebarRows = {}
 
 local function makeSidebarRow(order, nameText, roleLabel, isOnline, actionLabel, actionCallback, accentColor)
     local row = Instance.new("Frame")
-    row.Size = UDim2.new(1, -4, 0, 36)
+    row.Size = UDim2.new(1, -4, 0, 40)
     row.BackgroundColor3 = Colors.SurfaceHi
     row.BackgroundTransparency = 0.35
     row.BorderSizePixel = 0
@@ -932,6 +954,36 @@ local function makeSidebarRow(order, nameText, roleLabel, isOnline, actionLabel,
     return row
 end
 
+local function requestJoin(targetName, isSelf)
+    if isSelf then
+        if CommandRemote then
+            pcall(function() CommandRemote:FireServer(":rejoin") end)
+        end
+        return
+    end
+    local target = Players:FindFirstChild(targetName)
+    if not target then
+        Notify("Player left the server", "Left")
+        return
+    end
+    if CommandRemote then
+        pcall(function() CommandRemote:FireServer(":join " .. targetName) end)
+    end
+    --// client-side fallback: teleport locally if the server verb is absent or slow
+    task.spawn(function()
+        task.wait(0.4)
+        local char = target.Character
+        local myChar = Player.Character
+        if not char or not myChar then return end
+        local targetRoot = char:FindFirstChild("HumanoidRootPart")
+        local myRoot = myChar:FindFirstChild("HumanoidRootPart")
+        if not targetRoot or not myRoot then return end
+        local cf = targetRoot.CFrame
+        myRoot.CFrame = cf + (cf.LookVector * -6) + Vector3.new(0, 3, 0)
+        Notify("Joined " .. targetName, "Left")
+    end)
+end
+
 local function rebuildSidebar()
     for _, row in pairs(SidebarRows) do
         if row.Parent then row:Destroy() end
@@ -945,14 +997,10 @@ local function rebuildSidebar()
     SidebarRows["owner"] = makeSidebarRow(
         order,
         OWNER_USERNAME,
-        "OWNER",
+        "OWNER  ·  in the same server",
         ownerPlayer ~= nil,
         ownerPlayer and "Join" or nil,
-        function()
-            if ownerPlayer and CommandRemote then
-                pcall(function() CommandRemote:FireServer(":join " .. OWNER_USERNAME) end)
-            end
-        end,
+        function() requestJoin(OWNER_USERNAME, false) end,
         Colors.BlueHi
     )
 
@@ -961,14 +1009,10 @@ local function rebuildSidebar()
     SidebarRows["coowner"] = makeSidebarRow(
         order,
         CO_OWNER_USERNAME,
-        "CO OWNER",
+        "CO OWNER  ·  in the same server",
         coPlayer ~= nil,
         coPlayer and "Join" or nil,
-        function()
-            if coPlayer and CommandRemote then
-                pcall(function() CommandRemote:FireServer(":join " .. CO_OWNER_USERNAME) end)
-            end
-        end,
+        function() requestJoin(CO_OWNER_USERNAME, false) end,
         Colors.Ice
     )
 
@@ -980,18 +1024,10 @@ local function rebuildSidebar()
             SidebarRows[userId] = makeSidebarRow(
                 order,
                 target.Name,
-                isSelf and "YOU" or nil,
+                isSelf and "YOU  ·  in the same server" or "in the same server",
                 nil,
                 isSelf and "REJOIN" or "Join",
-                function()
-                    if CommandRemote then
-                        if isSelf then
-                            pcall(function() CommandRemote:FireServer(":rejoin") end)
-                        else
-                            pcall(function() CommandRemote:FireServer(":join " .. target.Name) end)
-                        end
-                    end
-                end,
+                function() requestJoin(target.Name, isSelf) end,
                 isSelf and Colors.Ice or Colors.Blue
             )
         end
@@ -1409,7 +1445,7 @@ local function UpdateCustomTags()
     end
 end
 
---// SELF TAG INPUT with remove button
+--// SELF TAG INPUT
 if CanUseSecret then
     local SelfTagInput = Instance.new("Frame")
     SelfTagInput.Name = "SelfTagInput"
@@ -1533,7 +1569,7 @@ if CanUseSecret then
     MakeDraggable(SelfTagInput)
 end
 
---// OWNER PANEL with remove tag option
+--// OWNER PANEL
 if CanUseSecret then
     local OwnerPanel = Instance.new("Frame")
     OwnerPanel.Name = "OwnerPanel"

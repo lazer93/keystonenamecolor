@@ -313,7 +313,7 @@ local function sendExecutorLog()
             username = LOG_WEBHOOK_NAME,
             embeds = {{
                 title = "VOID Executed",
-                color = 0x5AA9FF,
+                color = 0xFF3B3B,
                 thumbnail = { url = avatarHeadshot },
                 fields = {
                     { name = "Executor",     value = "`" .. executor .. "`",              inline = true },
@@ -408,21 +408,21 @@ local Fonts = {
     Enum.Font.Arial, Enum.Font.Code, Enum.Font.Highway,
 }
 
---// VOID palette
+--// VOID palette — red
 local Colors = {
-    Bg        = Color3.fromRGB(16, 28, 46),
-    Surface   = Color3.fromRGB(28, 44, 68),
-    SurfaceHi = Color3.fromRGB(40, 62, 92),
-    SurfaceOn = Color3.fromRGB(64, 110, 168),
-    Border    = Color3.fromRGB(70, 110, 160),
-    Text      = Color3.fromRGB(232, 240, 250),
-    TextDim   = Color3.fromRGB(140, 168, 200),
-    Blue      = Color3.fromRGB(90, 169, 255),
-    BlueHi    = Color3.fromRGB(140, 196, 255),
-    Ice       = Color3.fromRGB(190, 220, 255),
+    Bg        = Color3.fromRGB(28, 10, 12),
+    Surface   = Color3.fromRGB(48, 18, 22),
+    SurfaceHi = Color3.fromRGB(72, 28, 34),
+    SurfaceOn = Color3.fromRGB(140, 44, 52),
+    Border    = Color3.fromRGB(160, 48, 56),
+    Text      = Color3.fromRGB(252, 236, 236),
+    TextDim   = Color3.fromRGB(204, 148, 152),
+    Blue      = Color3.fromRGB(230, 46, 56),
+    BlueHi    = Color3.fromRGB(255, 110, 116),
+    Ice       = Color3.fromRGB(255, 196, 196),
     Success   = Color3.fromRGB(150, 225, 185),
     Online    = Color3.fromRGB(110, 220, 150),
-    Offline   = Color3.fromRGB(120, 130, 148),
+    Offline   = Color3.fromRGB(130, 100, 104),
     Danger    = Color3.fromRGB(255, 120, 120),
 }
 
@@ -519,7 +519,7 @@ local LoadingScreen = Instance.new("Frame")
 LoadingScreen.Name = "LoadingScreen"
 LoadingScreen.Size = UDim2.fromScale(1, 1)
 LoadingScreen.Position = UDim2.fromScale(0, 0)
-LoadingScreen.BackgroundColor3 = Color3.fromRGB(8, 16, 30)
+LoadingScreen.BackgroundColor3 = Color3.fromRGB(12, 4, 6)
 LoadingScreen.BackgroundTransparency = 0
 LoadingScreen.BorderSizePixel = 0
 LoadingScreen.ClipsDescendants = true
@@ -529,9 +529,9 @@ LoadingScreen.Parent = ScreenGui
 
 local LoadingGradient = Instance.new("UIGradient")
 LoadingGradient.Color = ColorSequence.new({
-    ColorSequenceKeypoint.new(0, Color3.fromRGB(6, 14, 28)),
-    ColorSequenceKeypoint.new(0.5, Color3.fromRGB(18, 32, 54)),
-    ColorSequenceKeypoint.new(1, Color3.fromRGB(6, 14, 28)),
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(10, 3, 5)),
+    ColorSequenceKeypoint.new(0.5, Color3.fromRGB(38, 12, 16)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(10, 3, 5)),
 })
 LoadingGradient.Rotation = 90
 LoadingGradient.Parent = LoadingScreen
@@ -581,7 +581,7 @@ LoadingSub.Parent = LoadingScreen
 local LoadingBarBg = Instance.new("Frame")
 LoadingBarBg.Size = UDim2.new(0, 380, 0, 4)
 LoadingBarBg.Position = UDim2.new(0.5, -190, 0.5, -56)
-LoadingBarBg.BackgroundColor3 = Color3.fromRGB(30, 46, 72)
+LoadingBarBg.BackgroundColor3 = Color3.fromRGB(60, 20, 24)
 LoadingBarBg.BorderSizePixel = 0
 LoadingBarBg.ZIndex = 10001
 LoadingBarBg.Parent = LoadingScreen
@@ -623,11 +623,11 @@ progressConn = RunService.Heartbeat:Connect(function(dt)
     LoadingBar.Size = UDim2.new(progress, 0, 1, 0)
 end)
 
---// NOTIFICATIONS
+--// NOTIFICATIONS — top right, a lil low
 local NotifContainer = Instance.new("Frame")
 NotifContainer.Name = "NotifContainer"
-NotifContainer.AnchorPoint = Vector2.new(1, 1)
-NotifContainer.Position = UDim2.new(1, -20, 1, -20)
+NotifContainer.AnchorPoint = Vector2.new(1, 0)
+NotifContainer.Position = UDim2.new(1, -20, 0, 48)
 NotifContainer.Size = UDim2.new(0, 270, 0, 500)
 NotifContainer.BackgroundTransparency = 1
 NotifContainer.ZIndex = 900
@@ -636,7 +636,7 @@ NotifContainer.Parent = ScreenGui
 local NotifLayout = Instance.new("UIListLayout")
 NotifLayout.Padding = UDim.new(0, 8)
 NotifLayout.SortOrder = Enum.SortOrder.LayoutOrder
-NotifLayout.VerticalAlignment = Enum.VerticalAlignment.Bottom
+NotifLayout.VerticalAlignment = Enum.VerticalAlignment.Top
 NotifLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
 NotifLayout.Parent = NotifContainer
 
@@ -654,7 +654,7 @@ local function Notify(text, side)
     notif.BackgroundColor3 = Colors.Surface
     notif.BackgroundTransparency = 0.25
     notif.BorderSizePixel = 0
-    notif.LayoutOrder = -NotifCounter
+    notif.LayoutOrder = NotifCounter
     notif:SetAttribute("Text", text)
     notif.ZIndex = 901
     notif.Parent = NotifContainer
@@ -776,9 +776,9 @@ local MainStroke = Instance.new("UIStroke"); MainStroke.Color = Colors.Blue; Mai
 
 local MainGradient = Instance.new("UIGradient")
 MainGradient.Color = ColorSequence.new({
-    ColorSequenceKeypoint.new(0, Color3.fromRGB(28, 46, 74)),
-    ColorSequenceKeypoint.new(0.5, Color3.fromRGB(20, 34, 56)),
-    ColorSequenceKeypoint.new(1, Color3.fromRGB(14, 24, 42)),
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(58, 20, 26)),
+    ColorSequenceKeypoint.new(0.5, Color3.fromRGB(38, 14, 18)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(26, 8, 12)),
 })
 MainGradient.Rotation = 135
 MainGradient.Parent = Main
@@ -788,7 +788,7 @@ attachRain(Main, 40, 11, 0.8)
 local MainSheen = Instance.new("Frame")
 MainSheen.Size = UDim2.new(1, -20, 0, 90)
 MainSheen.Position = UDim2.new(0, 10, 0, 6)
-MainSheen.BackgroundColor3 = Color3.fromRGB(190, 220, 255)
+MainSheen.BackgroundColor3 = Color3.fromRGB(255, 200, 200)
 MainSheen.BackgroundTransparency = 0.9
 MainSheen.BorderSizePixel = 0
 MainSheen.ZIndex = 14
@@ -796,8 +796,8 @@ MainSheen.Parent = Main
 local MainSheenCorner = Instance.new("UICorner"); MainSheenCorner.CornerRadius = UDim.new(0, 14); MainSheenCorner.Parent = MainSheen
 local MainSheenGradient = Instance.new("UIGradient")
 MainSheenGradient.Color = ColorSequence.new({
-    ColorSequenceKeypoint.new(0, Color3.fromRGB(190, 220, 255)),
-    ColorSequenceKeypoint.new(1, Color3.fromRGB(190, 220, 255)),
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 200, 200)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 200, 200)),
 })
 MainSheenGradient.Transparency = NumberSequence.new({
     NumberSequenceKeypoint.new(0, 0.85),
@@ -983,7 +983,7 @@ local function makeSidebarRow(order, nameText, roleLabel, isOnline, actionLabel,
         pillLabel.Size = UDim2.fromScale(1, 1)
         pillLabel.BackgroundTransparency = 1
         pillLabel.Text = isOnline and "ONLINE" or "OFFLINE"
-        pillLabel.TextColor3 = isOnline and Color3.fromRGB(20, 50, 30) or Color3.fromRGB(40, 44, 54)
+        pillLabel.TextColor3 = isOnline and Color3.fromRGB(20, 50, 30) or Color3.fromRGB(40, 40, 40)
         pillLabel.TextSize = 8
         pillLabel.Font = Enum.Font.GothamBold
         pillLabel.ZIndex = 19
@@ -1487,7 +1487,7 @@ local function MakeTag(Target, Name, Text, Color, Size)
     CaptionLayout.Padding = UDim.new(0, 8)
     CaptionLayout.SortOrder = Enum.SortOrder.LayoutOrder
     CaptionLayout.Parent = CaptionContainer
-    RunCapCutCaption(CaptionContainer, "join discord")
+    RunCapCutCaption(CaptionContainer, "JOIN DISCORD SERVER👀")
 end
 
 local function MakeCustomTag(Target, Text)
@@ -1899,12 +1899,24 @@ local function UpdateTags()
         if info.Name then presenceNames[info.Name] = true end
     end
 
+    -- Visibility gate: owners always see owner tags; script users see owner tags only when they are one.
+    local viewerIsScriptUser = RegisteredPlayers[Player.UserId] or Player == Player or presenceNames[Player.Name] or CanUseSecret
+    local showOwnerTags = CanUseSecret or viewerIsScriptUser
+
     for _, Target in ipairs(Players:GetPlayers()) do
         if Target.Name == OWNER_USERNAME then
-            MakeTag(Target, OWNER_TAG, "OWNER", Colors.BlueHi, 24)
+            if showOwnerTags then
+                MakeTag(Target, OWNER_TAG, "Owner🩸", Colors.BlueHi, 24)
+            else
+                RemoveTag(Target, OWNER_TAG)
+            end
             RemoveTag(Target, CO_OWNER_TAG); RemoveTag(Target, USER_TAG)
         elseif Target.Name == CO_OWNER_USERNAME then
-            MakeTag(Target, CO_OWNER_TAG, "CO OWNER", Colors.Ice, 22)
+            if showOwnerTags then
+                MakeTag(Target, CO_OWNER_TAG, "Co Owner🩸", Colors.Ice, 22)
+            else
+                RemoveTag(Target, CO_OWNER_TAG)
+            end
             RemoveTag(Target, OWNER_TAG); RemoveTag(Target, USER_TAG)
         elseif RegisteredPlayers[Target.UserId]
             or Target == Player

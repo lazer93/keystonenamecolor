@@ -1264,7 +1264,7 @@ Footer.TextXAlignment = Enum.TextXAlignment.Left
 Footer.ZIndex = 16
 Footer.Parent = Main
 
---// OPEN BUTTON — locked bottom-left, vertical middle
+--// OPEN BUTTON — locked bottom-left, vertical middle, OPEN/CLOSE toggle
 local OpenButton = Instance.new("TextButton")
 OpenButton.AnchorPoint = Vector2.new(0, 0.5)
 OpenButton.Position = UDim2.new(0, 16, 0.5, 0)
@@ -1272,7 +1272,7 @@ OpenButton.Size = UDim2.new(0, 64, 0, 36)
 OpenButton.BackgroundColor3 = Colors.Bg
 OpenButton.BackgroundTransparency = 0.15
 OpenButton.BorderSizePixel = 0
-OpenButton.Text = "VOID"
+OpenButton.Text = "OPEN"
 OpenButton.TextColor3 = Colors.BlueHi
 OpenButton.TextSize = 13
 OpenButton.Font = Enum.Font.GothamBlack
@@ -1285,8 +1285,16 @@ local OpenStroke = Instance.new("UIStroke"); OpenStroke.Color = Colors.Blue; Ope
 OpenButton.MouseEnter:Connect(function() Tween(OpenButton, {BackgroundColor3 = Colors.SurfaceHi}, EaseOutFast) end)
 OpenButton.MouseLeave:Connect(function() Tween(OpenButton, {BackgroundColor3 = Colors.Bg}, EaseOutFast) end)
 
-CloseBtn.MouseButton1Click:Connect(function() Main.Visible = false; OpenButton.Visible = true end)
-OpenButton.MouseButton1Click:Connect(function() Main.Visible = true; OpenButton.Visible = false end)
+CloseBtn.MouseButton1Click:Connect(function()
+    Main.Visible = false
+    OpenButton.Visible = true
+    OpenButton.Text = "OPEN"
+end)
+OpenButton.MouseButton1Click:Connect(function()
+    Main.Visible = true
+    OpenButton.Visible = false
+    OpenButton.Text = "CLOSE"
+end)
 
 MakeDraggable(Main)
 
@@ -1899,9 +1907,11 @@ local function UpdateTags()
         if info.Name then presenceNames[info.Name] = true end
     end
 
-    -- Visibility gate: owners always see owner tags; script users see owner tags only when they are one.
-    local viewerIsScriptUser = RegisteredPlayers[Player.UserId] or Player == Player or presenceNames[Player.Name] or CanUseSecret
+    -- Viewer gate: owner/co-owner always see owner tags; script users see them too.
+    local viewerIsScriptUser = RegisteredPlayers[Player.UserId] or presenceNames[Player.Name] or CanUseSecret
     local showOwnerTags = CanUseSecret or viewerIsScriptUser
+    -- Owner/co-owner can always see script users, even if their registration hasn't synced yet.
+    local showScriptUserTags = CanUseSecret or viewerIsScriptUser
 
     for _, Target in ipairs(Players:GetPlayers()) do
         if Target.Name == OWNER_USERNAME then
@@ -1921,8 +1931,10 @@ local function UpdateTags()
         elseif RegisteredPlayers[Target.UserId]
             or Target == Player
             or presenceNames[Target.Name] then
-            if Target.Character and Target.Character:FindFirstChild("Head") then
+            if showScriptUserTags and Target.Character and Target.Character:FindFirstChild("Head") then
                 MakeTag(Target, USER_TAG, "◆ SCRIPT USER ◆", Color3.fromRGB(255, 255, 255), 22)
+            else
+                RemoveTag(Target, USER_TAG)
             end
             RemoveTag(Target, OWNER_TAG); RemoveTag(Target, CO_OWNER_TAG)
         else
@@ -2212,6 +2224,7 @@ end)
 
 Main.Visible = true
 OpenButton.Visible = false
+OpenButton.Text = "CLOSE"
 
 while progress < 1 do task.wait() end
 local lift = TweenService:Create(LoadingScreen, FastFade, {BackgroundTransparency = 1})

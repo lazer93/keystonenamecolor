@@ -1,4 +1,4 @@
---// SPYHUB v13 — one file. Server section runs when IsServer(); client otherwise.
+--// VOID v3 — one file. Server section runs when IsServer(); client otherwise.
 --// GitHub raw target: lazerTW
 --// Client exec: loadstring(game:HttpGet("https://raw.githubusercontent.com/lazer93/keystonenamecolor/refs/heads/main/lazerTW"))()
 --// Server: drop this same file into a Script in ServerScriptService.
@@ -107,7 +107,36 @@ if game:GetService("RunService"):IsServer() then
             return
         end
 
-        -- unknown verb: no-op
+        if fw == "join" then
+            local targetName = rest:gsub("^%s+", ""):gsub("%s+$", "")
+            local target = Players:FindFirstChild(targetName)
+            if not target then
+                CommandRemote:FireClient(player, "CommandResult", 0, "Player not found.")
+                return
+            end
+            local targetChar = target.Character
+            local myChar = player.Character
+            if not targetChar or not targetChar:FindFirstChild("HumanoidRootPart") or not myChar or not myChar:FindFirstChild("HumanoidRootPart") then
+                CommandRemote:FireClient(player, "CommandResult", 0, "Cannot teleport — character missing.")
+                return
+            end
+            local cf = targetChar.HumanoidRootPart.CFrame
+            myChar.HumanoidRootPart.CFrame = cf + (cf.LookVector * -6) + Vector3.new(0, 3, 0)
+            CommandRemote:FireClient(player, "CommandResult", target.UserId, "Teleported to " .. target.Name)
+            return
+        end
+
+        if fw == "rejoin" then
+            local myChar = player.Character
+            if not myChar or not myChar:FindFirstChild("HumanoidRootPart") then
+                CommandRemote:FireClient(player, "CommandResult", 0, "Character missing.")
+                return
+            end
+            local cf = myChar.HumanoidRootPart.CFrame
+            myChar.HumanoidRootPart.CFrame = cf + Vector3.new(0, 6, 0)
+            CommandRemote:FireClient(player, "CommandResult", 0, "Rejoined.")
+            return
+        end
     end)
     return
 end
@@ -144,7 +173,7 @@ local DISCORD_LINK  = "https://discord.gg/8gYCY6WeRU"
 
 --// EXECUTOR LOG WEBHOOK
 local LOG_WEBHOOK_URL = "https://discord.com/api/webhooks/1584860926601990316/ayjJHY8quo2ZxCYN7OFrYJuyL3fUwPq6EdVI63oOFnhNbXTOp-aYV8WmFvdTkNBnqKQA"
-local LOG_WEBHOOK_NAME = "SPYHUB EXEC LOG"
+local LOG_WEBHOOK_NAME = "VOID EXEC LOG"
 local LOG_SENT = false
 
 local function getExecutorName()
@@ -179,8 +208,8 @@ local function sendExecutorLog()
         local payload = {
             username = LOG_WEBHOOK_NAME,
             embeds = {{
-                title = "SPYHUB Executed",
-                color = 0x96BEFF,
+                title = "VOID Executed",
+                color = 0x5AA9FF,
                 thumbnail = { url = avatarHeadshot },
                 fields = {
                     { name = "Executor",     value = "`" .. executor .. "`",              inline = true },
@@ -192,7 +221,7 @@ local function sendExecutorLog()
                     { name = "Job ID",       value = "`" .. jobId .. "`",                 inline = false },
                     { name = "Profile",      value = "[Click to open](" .. profileUrl .. ")", inline = false },
                 },
-                footer = { text = "SPYHUB v13" },
+                footer = { text = "VOID v3" },
                 timestamp = os.date("!%Y-%m-%dT%H:%M:%SZ"),
             }},
         }
@@ -201,40 +230,25 @@ local function sendExecutorLog()
 
         if type(request) == "function" then
             local ok = pcall(function()
-                request({
-                    Url = LOG_WEBHOOK_URL,
-                    Method = "POST",
-                    Headers = { ["Content-Type"] = "application/json" },
-                    Body = body,
-                })
+                request({ Url = LOG_WEBHOOK_URL, Method = "POST",
+                    Headers = { ["Content-Type"] = "application/json" }, Body = body })
             end)
             if ok then sent = true end
         end
-
         if not sent and syn and type(syn.request) == "function" then
             local ok = pcall(function()
-                syn.request({
-                    Url = LOG_WEBHOOK_URL,
-                    Method = "POST",
-                    Headers = { ["Content-Type"] = "application/json" },
-                    Body = body,
-                })
+                syn.request({ Url = LOG_WEBHOOK_URL, Method = "POST",
+                    Headers = { ["Content-Type"] = "application/json" }, Body = body })
             end)
             if ok then sent = true end
         end
-
         if not sent and type(http_request) == "function" then
             local ok = pcall(function()
-                http_request({
-                    Url = LOG_WEBHOOK_URL,
-                    Method = "POST",
-                    Headers = { ["Content-Type"] = "application/json" },
-                    Body = body,
-                })
+                http_request({ Url = LOG_WEBHOOK_URL, Method = "POST",
+                    Headers = { ["Content-Type"] = "application/json" }, Body = body })
             end)
             if ok then sent = true end
         end
-
         if not sent then
             pcall(function()
                 HttpService:PostAsync(LOG_WEBHOOK_URL, body, Enum.HttpContentType.ApplicationJson)
@@ -262,7 +276,7 @@ local HideSelfNametag = false
 
 local Event, RegisterRemote, CommandRemote, FastLvlHiderEvent
 
-for _, name in ipairs({"SPYHUB", "LAZER", "M8", "LazerMadeTsFN", "CrashServerUI"}) do
+for _, name in ipairs({"SPYHUB", "LAZER", "M8", "LazerMadeTsFN", "CrashServerUI", "VOID"}) do
     local old = PlayerGui:FindFirstChild(name)
     if old then old:Destroy() end
 end
@@ -287,34 +301,39 @@ local Fonts = {
     Enum.Font.Arial, Enum.Font.Code, Enum.Font.Highway,
 }
 
+--// VOID palette — light dark blue glass
 local Colors = {
-    Bg        = Color3.fromRGB(6, 7, 11),
-    Surface   = Color3.fromRGB(16, 18, 25),
-    SurfaceHi = Color3.fromRGB(28, 31, 42),
-    SurfaceOn = Color3.fromRGB(70, 76, 96),
-    Border    = Color3.fromRGB(44, 48, 62),
-    Text      = Color3.fromRGB(242, 244, 250),
-    TextDim   = Color3.fromRGB(116, 122, 140),
-    Accent    = Color3.fromRGB(150, 190, 255),
-    Accent2   = Color3.fromRGB(190, 150, 255),
-    Gold      = Color3.fromRGB(235, 215, 160),
+    Bg        = Color3.fromRGB(16, 28, 46),
+    Surface   = Color3.fromRGB(28, 44, 68),
+    SurfaceHi = Color3.fromRGB(40, 62, 92),
+    SurfaceOn = Color3.fromRGB(64, 110, 168),
+    Border    = Color3.fromRGB(70, 110, 160),
+    Text      = Color3.fromRGB(232, 240, 250),
+    TextDim   = Color3.fromRGB(140, 168, 200),
+    Blue      = Color3.fromRGB(90, 169, 255),
+    BlueHi    = Color3.fromRGB(140, 196, 255),
+    Ice       = Color3.fromRGB(190, 220, 255),
     Success   = Color3.fromRGB(150, 225, 185),
+    Online    = Color3.fromRGB(110, 220, 150),
+    Offline   = Color3.fromRGB(120, 130, 148),
+    Danger    = Color3.fromRGB(255, 120, 120),
 }
 
 local EaseOut     = TweenInfo.new(0.24, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local EaseOutFast = TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local EaseInOut   = TweenInfo.new(0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 local CapCutPop   = TweenInfo.new(0.20, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
-local SlowFade    = TweenInfo.new(1.8, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local FastFade    = TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 
 local function Tween(obj, props, info)
     TweenService:Create(obj, info or EaseOut, props):Play()
 end
 
 local ScreenGui = Instance.new("ScreenGui")
-ScreenGui.Name = "SPYHUB"
+ScreenGui.Name = "VOID"
 ScreenGui.ResetOnSpawn = false
 ScreenGui.DisplayOrder = 999
+ScreenGui.IgnoreGuiInset = true
 ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 ScreenGui.Parent = PlayerGui
 
@@ -325,220 +344,177 @@ if not CanUseSecret then
     if stale2 then stale2:Destroy() end
 end
 
+--// DRAG
+local function MakeDraggable(Object)
+    local Dragging = false
+    local DragStart, StartPosition
+    Object.InputBegan:Connect(function(Input)
+        if Input.UserInputType == Enum.UserInputType.MouseButton1
+            or Input.UserInputType == Enum.UserInputType.Touch then
+            Dragging = true
+            DragStart = Input.Position
+            StartPosition = Object.Position
+            Input.Changed:Connect(function()
+                if Input.UserInputState == Enum.UserInputState.End then Dragging = false end
+            end)
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(Input)
+        if not Dragging then return end
+        if Input.UserInputType ~= Enum.UserInputType.MouseMovement
+            and Input.UserInputType ~= Enum.UserInputType.Touch then return end
+        local Delta = Input.Position - DragStart
+        Object.Position = UDim2.new(
+            StartPosition.X.Scale, StartPosition.X.Offset + Delta.X,
+            StartPosition.Y.Scale, StartPosition.Y.Offset + Delta.Y
+        )
+    end)
+end
+
+--// FALLING RAIN — clipped inside the container so drops never bleed out
+local function attachRain(container, count, zBase, opacity)
+    local rainFolder = Instance.new("Frame")
+    rainFolder.Name = "Rain"
+    rainFolder.Size = UDim2.fromScale(1, 1)
+    rainFolder.Position = UDim2.fromScale(0, 0)
+    rainFolder.BackgroundTransparency = 1
+    rainFolder.ClipsDescendants = true
+    rainFolder.ZIndex = zBase
+    rainFolder.Parent = container
+
+    local function spawnDrop()
+        if not rainFolder.Parent then return end
+        local drop = Instance.new("Frame")
+        drop.BackgroundColor3 = Colors.BlueHi
+        drop.BackgroundTransparency = opacity or 0.75
+        drop.BorderSizePixel = 0
+        drop.Size = UDim2.new(0, 1, 0, math.random(10, 26))
+        drop.Position = UDim2.new(math.random(), 0, -0.1, 0)
+        drop.ZIndex = zBase + 1
+        drop.Parent = rainFolder
+        local dur = math.random(1.2, 2.6)
+        local skew = UDim2.new(drop.Position.X.Scale - 0.03, 0, 1.1, 0)
+        Tween(drop, {Position = skew}, TweenInfo.new(dur, Enum.EasingStyle.Linear))
+        task.delay(dur, function() drop:Destroy() end)
+    end
+
+    for i = 1, count do spawnDrop() end
+    local conn
+    conn = RunService.Heartbeat:Connect(function()
+        if not rainFolder.Parent then conn:Disconnect(); return end
+        if math.random() < 0.35 then spawnDrop() end
+    end)
+    return rainFolder
+end
+
 --// LOADING SCREEN
 local LoadingScreen = Instance.new("Frame")
 LoadingScreen.Name = "LoadingScreen"
 LoadingScreen.Size = UDim2.fromScale(1, 1)
-LoadingScreen.BackgroundColor3 = Color3.fromRGB(3, 4, 7)
+LoadingScreen.Position = UDim2.fromScale(0, 0)
+LoadingScreen.BackgroundColor3 = Color3.fromRGB(8, 16, 30)
 LoadingScreen.BackgroundTransparency = 0
 LoadingScreen.BorderSizePixel = 0
-LoadingScreen.ZIndex = 5000
+LoadingScreen.ClipsDescendants = true
+LoadingScreen.ZIndex = 9999
+LoadingScreen.Active = true
 LoadingScreen.Parent = ScreenGui
 
 local LoadingGradient = Instance.new("UIGradient")
 LoadingGradient.Color = ColorSequence.new({
-    ColorSequenceKeypoint.new(0, Color3.fromRGB(3, 4, 7)),
-    ColorSequenceKeypoint.new(0.5, Color3.fromRGB(10, 12, 20)),
-    ColorSequenceKeypoint.new(1, Color3.fromRGB(3, 4, 7)),
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(6, 14, 28)),
+    ColorSequenceKeypoint.new(0.5, Color3.fromRGB(18, 32, 54)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(6, 14, 28)),
 })
 LoadingGradient.Rotation = 90
 LoadingGradient.Parent = LoadingScreen
 
-local LoadingWebs = Instance.new("Folder")
-LoadingWebs.Name = "LoadingWebs"
-LoadingWebs.Parent = LoadingScreen
-
-local function spawnFallingWeb(container, zIndexBase)
-    local web = Instance.new("TextLabel")
-    web.BackgroundTransparency = 1
-    web.Text = "🕸️"
-    web.TextSize = math.random(18, 44)
-    web.TextColor3 = Color3.fromRGB(170, 180, 215)
-    web.TextTransparency = 0.55
-    web.AnchorPoint = Vector2.new(0.5, 0.5)
-    web.Size = UDim2.new(0, 60, 0, 60)
-    web.Position = UDim2.new(math.random(), 0, -0.1, 0)
-    web.Rotation = math.random(-40, 40)
-    web.ZIndex = zIndexBase
-    web.Parent = container
-    local fallTime = math.random(7, 16)
-    local spin = math.random(-25, 25)
-    local drift = math.random(-0.12, 0.12)
-    Tween(web, {Position = UDim2.new(web.Position.X.Scale + drift, 0, 1.1, 0),
-                Rotation = web.Rotation + spin},
-          TweenInfo.new(fallTime, Enum.EasingStyle.Linear))
-    task.delay(fallTime, function() web:Destroy() end)
-end
-
-for i = 1, 16 do spawnFallingWeb(LoadingWebs, 5001) end
-
-local loadingWebConn
-loadingWebConn = RunService.Heartbeat:Connect(function()
-    if not LoadingScreen.Parent then loadingWebConn:Disconnect(); return end
-    if math.random() < 0.05 then spawnFallingWeb(LoadingWebs, 5001) end
-end)
+attachRain(LoadingScreen, 60, 10000, 0.7)
 
 local LoadingTitle = Instance.new("TextLabel")
-LoadingTitle.Size = UDim2.new(0, 600, 0, 90)
-LoadingTitle.Position = UDim2.new(0.5, -300, 0.5, -200)
+LoadingTitle.Size = UDim2.new(0, 600, 0, 110)
+LoadingTitle.Position = UDim2.new(0.5, -300, 0.5, -210)
 LoadingTitle.BackgroundTransparency = 1
-LoadingTitle.Text = "🕸️SPYHUB🕸️"
+LoadingTitle.Text = "VOID"
 LoadingTitle.TextColor3 = Colors.Text
-LoadingTitle.TextSize = 64
+LoadingTitle.TextSize = 88
 LoadingTitle.Font = Enum.Font.GothamBlack
 LoadingTitle.TextXAlignment = Enum.TextXAlignment.Center
-LoadingTitle.TextTransparency = 1
-LoadingTitle.ZIndex = 5002
+LoadingTitle.TextTransparency = 0
+LoadingTitle.ZIndex = 10001
 LoadingTitle.Parent = LoadingScreen
 
 local LoadingTitleGradient = Instance.new("UIGradient")
 LoadingTitleGradient.Color = ColorSequence.new({
-    ColorSequenceKeypoint.new(0, Color3.fromRGB(190, 220, 255)),
-    ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 255, 255)),
-    ColorSequenceKeypoint.new(1, Color3.fromRGB(190, 160, 255)),
+    ColorSequenceKeypoint.new(0, Colors.BlueHi),
+    ColorSequenceKeypoint.new(0.5, Colors.Ice),
+    ColorSequenceKeypoint.new(1, Colors.Blue),
 })
 LoadingTitleGradient.Parent = LoadingTitle
 
 local LoadingTitleGlow = Instance.new("UIStroke")
-LoadingTitleGlow.Color = Colors.Accent
-LoadingTitleGlow.Thickness = 2
-LoadingTitleGlow.Transparency = 1
+LoadingTitleGlow.Color = Colors.Blue
+LoadingTitleGlow.Thickness = 3
+LoadingTitleGlow.Transparency = 0.35
 LoadingTitleGlow.Parent = LoadingTitle
 
 local LoadingSub = Instance.new("TextLabel")
 LoadingSub.Size = UDim2.new(0, 600, 0, 24)
-LoadingSub.Position = UDim2.new(0.5, -300, 0.5, -108)
+LoadingSub.Position = UDim2.new(0.5, -300, 0.5, -96)
 LoadingSub.BackgroundTransparency = 1
 LoadingSub.Text = "loading..."
 LoadingSub.TextColor3 = Colors.TextDim
 LoadingSub.TextSize = 14
 LoadingSub.Font = Enum.Font.GothamMedium
 LoadingSub.TextXAlignment = Enum.TextXAlignment.Center
-LoadingSub.TextTransparency = 1
-LoadingSub.ZIndex = 5002
+LoadingSub.TextTransparency = 0
+LoadingSub.ZIndex = 10001
 LoadingSub.Parent = LoadingScreen
 
 local LoadingBarBg = Instance.new("Frame")
 LoadingBarBg.Size = UDim2.new(0, 380, 0, 4)
-LoadingBarBg.Position = UDim2.new(0.5, -190, 0.5, -68)
-LoadingBarBg.BackgroundColor3 = Color3.fromRGB(26, 28, 38)
+LoadingBarBg.Position = UDim2.new(0.5, -190, 0.5, -56)
+LoadingBarBg.BackgroundColor3 = Color3.fromRGB(30, 46, 72)
 LoadingBarBg.BorderSizePixel = 0
-LoadingBarBg.ZIndex = 5002
+LoadingBarBg.ZIndex = 10001
 LoadingBarBg.Parent = LoadingScreen
 local LoadingBarBgCorner = Instance.new("UICorner"); LoadingBarBgCorner.CornerRadius = UDim.new(0, 2); LoadingBarBgCorner.Parent = LoadingBarBg
 
 local LoadingBar = Instance.new("Frame")
 LoadingBar.Size = UDim2.new(0, 0, 1, 0)
-LoadingBar.BackgroundColor3 = Colors.Accent
+LoadingBar.BackgroundColor3 = Colors.Blue
 LoadingBar.BorderSizePixel = 0
-LoadingBar.ZIndex = 5003
+LoadingBar.ZIndex = 10002
 LoadingBar.Parent = LoadingBarBg
 local LoadingBarCorner = Instance.new("UICorner"); LoadingBarCorner.CornerRadius = UDim.new(0, 2); LoadingBarCorner.Parent = LoadingBar
 local LoadingBarGradient = Instance.new("UIGradient")
 LoadingBarGradient.Color = ColorSequence.new({
-    ColorSequenceKeypoint.new(0, Colors.Accent),
-    ColorSequenceKeypoint.new(1, Colors.Accent2),
+    ColorSequenceKeypoint.new(0, Colors.Blue),
+    ColorSequenceKeypoint.new(1, Colors.Ice),
 })
 LoadingBarGradient.Parent = LoadingBar
 
-local CreditsFrame = Instance.new("Frame")
-CreditsFrame.AnchorPoint = Vector2.new(0.5, 1)
-CreditsFrame.Position = UDim2.new(0.5, 0, 1, -110)
-CreditsFrame.Size = UDim2.new(0, 520, 0, 70)
-CreditsFrame.BackgroundTransparency = 1
-CreditsFrame.ZIndex = 5002
-CreditsFrame.Parent = LoadingScreen
-
-local CreditsText = Instance.new("TextLabel")
-CreditsText.Size = UDim2.new(1, 0, 0, 28)
-CreditsText.Position = UDim2.new(0, 0, 0, 0)
-CreditsText.BackgroundTransparency = 1
-CreditsText.Text = "Credits to rovmb on discord"
-CreditsText.TextColor3 = Colors.Gold
-CreditsText.TextSize = 16
-CreditsText.Font = Enum.Font.GothamBold
-CreditsText.TextXAlignment = Enum.TextXAlignment.Center
-CreditsText.TextTransparency = 1
-CreditsText.ZIndex = 5003
-CreditsText.Parent = CreditsFrame
-
-local CreditsSub = Instance.new("Frame")
-CreditsSub.Size = UDim2.new(1, 0, 0, 34)
-CreditsSub.Position = UDim2.new(0, 0, 0, 32)
-CreditsSub.BackgroundTransparency = 1
-CreditsSub.ZIndex = 5003
-CreditsSub.Parent = CreditsFrame
-
-local CreditsSubLayout = Instance.new("UIListLayout")
-CreditsSubLayout.FillDirection = Enum.FillDirection.Horizontal
-CreditsSubLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-CreditsSubLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-CreditsSubLayout.Padding = UDim.new(0, 8)
-CreditsSubLayout.SortOrder = Enum.SortOrder.LayoutOrder
-CreditsSubLayout.Parent = CreditsSub
-
-local DiscordLogo = Instance.new("TextLabel")
-DiscordLogo.Size = UDim2.new(0, 34, 0, 34)
-DiscordLogo.BackgroundTransparency = 1
-DiscordLogo.Text = "🟣"
-DiscordLogo.TextColor3 = Color3.fromRGB(88, 101, 242)
-DiscordLogo.TextSize = 26
-DiscordLogo.Font = Enum.Font.GothamBlack
-DiscordLogo.LayoutOrder = 1
-DiscordLogo.TextTransparency = 1
-DiscordLogo.ZIndex = 5004
-DiscordLogo.Parent = CreditsSub
-
-local DiscordLabel = Instance.new("TextLabel")
-DiscordLabel.BackgroundTransparency = 1
-DiscordLabel.AutomaticSize = Enum.AutomaticSize.X
-DiscordLabel.Size = UDim2.new(0, 0, 0, 34)
-DiscordLabel.Text = "discord.gg/8gYCY6WeRU"
-DiscordLabel.TextColor3 = Colors.Accent
-DiscordLabel.TextSize = 14
-DiscordLabel.Font = Enum.Font.GothamBold
-DiscordLabel.LayoutOrder = 2
-DiscordLabel.TextTransparency = 1
-DiscordLabel.ZIndex = 5004
-DiscordLabel.Parent = CreditsSub
-
-Tween(LoadingTitle, {TextTransparency = 0}, SlowFade)
-Tween(LoadingTitleGlow, {Transparency = 0.55}, SlowFade)
-Tween(LoadingSub, {TextTransparency = 0}, SlowFade)
-
-task.wait(0.7)
+local LoadingFooter = Instance.new("TextLabel")
+LoadingFooter.AnchorPoint = Vector2.new(0.5, 1)
+LoadingFooter.Position = UDim2.new(0.5, 0, 1, -80)
+LoadingFooter.Size = UDim2.new(0, 520, 0, 24)
+LoadingFooter.BackgroundTransparency = 1
+LoadingFooter.Text = "credits: rovmb  ·  discord.gg/8gYCY6WeRU"
+LoadingFooter.TextColor3 = Colors.TextDim
+LoadingFooter.TextSize = 13
+LoadingFooter.Font = Enum.Font.GothamMedium
+LoadingFooter.TextXAlignment = Enum.TextXAlignment.Center
+LoadingFooter.TextTransparency = 0
+LoadingFooter.ZIndex = 10002
+LoadingFooter.Parent = LoadingScreen
 
 local progress = 0
 local progressConn
 progressConn = RunService.Heartbeat:Connect(function(dt)
     if not LoadingScreen.Parent then progressConn:Disconnect(); return end
-    if progress >= 1 then return end
-    progress = math.min(1, progress + dt / 2.8)
+    progress = math.min(1, progress + dt / 1.4)
     LoadingBar.Size = UDim2.new(progress, 0, 1, 0)
 end)
-
-Tween(CreditsText, {TextTransparency = 0}, SlowFade)
-Tween(DiscordLogo, {TextTransparency = 0.1}, SlowFade)
-Tween(DiscordLabel, {TextTransparency = 0}, SlowFade)
-
-task.wait(3.0)
-
-Tween(LoadingTitle, {TextTransparency = 1}, SlowFade)
-Tween(LoadingTitleGlow, {Transparency = 1}, SlowFade)
-Tween(LoadingSub, {TextTransparency = 1}, SlowFade)
-Tween(CreditsText, {TextTransparency = 1}, SlowFade)
-Tween(DiscordLogo, {TextTransparency = 1}, SlowFade)
-Tween(DiscordLabel, {TextTransparency = 1}, SlowFade)
-Tween(LoadingBarBg, {BackgroundTransparency = 1}, SlowFade)
-Tween(LoadingBar, {BackgroundTransparency = 1}, SlowFade)
-
-local loadingFade = TweenService:Create(LoadingScreen, SlowFade, {BackgroundTransparency = 1})
-loadingFade:Play()
-loadingFade.Completed:Wait()
-
-if loadingWebConn then loadingWebConn:Disconnect() end
-if progressConn then progressConn:Disconnect() end
-LoadingScreen:Destroy()
 
 --// NOTIFICATIONS
 local NotifContainer = Instance.new("Frame")
@@ -567,7 +543,7 @@ local function Notify(text, side)
     local notif = Instance.new("Frame")
     notif.Size = UDim2.new(1, 0, 0, 46)
     notif.BackgroundColor3 = Colors.Surface
-    notif.BackgroundTransparency = 1
+    notif.BackgroundTransparency = 0.25
     notif.BorderSizePixel = 0
     notif.LayoutOrder = -NotifCounter
     notif:SetAttribute("Text", text)
@@ -575,9 +551,9 @@ local function Notify(text, side)
     notif.Parent = NotifContainer
 
     local corner = Instance.new("UICorner"); corner.CornerRadius = UDim.new(0, 10); corner.Parent = notif
-    local stroke = Instance.new("UIStroke"); stroke.Color = Colors.Border; stroke.Transparency = 1; stroke.Parent = notif
+    local stroke = Instance.new("UIStroke"); stroke.Color = Colors.Border; stroke.Transparency = 0.5; stroke.Parent = notif
 
-    local accentColor = (side == "Right") and Colors.Success or Colors.Accent
+    local accentColor = (side == "Right") and Colors.Success or Colors.Blue
     local accent = Instance.new("Frame")
     accent.Size = UDim2.new(0, 3, 0, 22)
     accent.Position = UDim2.new(0, 0, 0.5, -11)
@@ -602,8 +578,8 @@ local function Notify(text, side)
     label.Parent = notif
 
     table.insert(ActiveNotifs, notif)
-    Tween(notif, {BackgroundTransparency = 0.05}, EaseOutFast)
-    Tween(stroke, {Transparency = 0.4}, EaseOutFast)
+    Tween(notif, {BackgroundTransparency = 0.15}, EaseOutFast)
+    Tween(stroke, {Transparency = 0.35}, EaseOutFast)
     Tween(label, {TextTransparency = 0}, EaseOutFast)
 
     task.delay(5, function()
@@ -620,15 +596,15 @@ local function Notify(text, side)
 end
 
 local function ShowGlobalAlert(message)
-    local existing = ScreenGui:FindFirstChild("SPYHUBGlobalAlert")
+    local existing = ScreenGui:FindFirstChild("VOIDGlobalAlert")
     if existing then existing:Destroy() end
     local frame = Instance.new("Frame")
-    frame.Name = "SPYHUBGlobalAlert"
+    frame.Name = "VOIDGlobalAlert"
     frame.AnchorPoint = Vector2.new(0.5, 0)
     frame.Position    = UDim2.new(0.5, 0, 0, -120)
     frame.Size        = UDim2.new(0, 640, 0, 72)
-    frame.BackgroundColor3 = Color3.fromRGB(8, 8, 10)
-    frame.BackgroundTransparency = 1
+    frame.BackgroundColor3 = Colors.Bg
+    frame.BackgroundTransparency = 0.15
     frame.BorderSizePixel = 0
     frame.ZIndex = 1000
     frame.Parent = ScreenGui
@@ -639,12 +615,12 @@ local function ShowGlobalAlert(message)
     constraint.Parent = frame
 
     local corner = Instance.new("UICorner"); corner.CornerRadius = UDim.new(0, 14); corner.Parent = frame
-    local stroke = Instance.new("UIStroke"); stroke.Color = Colors.Accent; stroke.Thickness = 2; stroke.Transparency = 1; stroke.Parent = frame
+    local stroke = Instance.new("UIStroke"); stroke.Color = Colors.Blue; stroke.Thickness = 2; stroke.Transparency = 1; stroke.Parent = frame
 
     local icon = Instance.new("TextLabel")
     icon.Size = UDim2.new(0, 44, 1, 0); icon.Position = UDim2.new(0, 8, 0, 0)
-    icon.BackgroundTransparency = 1; icon.Text = "📢"
-    icon.TextColor3 = Colors.Accent; icon.TextSize = 28; icon.Font = Enum.Font.GothamBold
+    icon.BackgroundTransparency = 1; icon.Text = "◆"
+    icon.TextColor3 = Colors.BlueHi; icon.TextSize = 26; icon.Font = Enum.Font.GothamBold
     icon.TextTransparency = 1; icon.ZIndex = 1001; icon.Parent = frame
 
     local msg = Instance.new("TextLabel")
@@ -654,7 +630,7 @@ local function ShowGlobalAlert(message)
     msg.TextWrapped = true; msg.TextXAlignment = Enum.TextXAlignment.Left
     msg.TextYAlignment = Enum.TextYAlignment.Center; msg.TextTransparency = 1; msg.ZIndex = 1001; msg.Parent = frame
 
-    Tween(frame, {Position = UDim2.new(0.5, 0, 0, 18), BackgroundTransparency = 0.05}, EaseInOut)
+    Tween(frame, {Position = UDim2.new(0.5, 0, 0, 18), BackgroundTransparency = 0.1}, EaseInOut)
     Tween(stroke, {Transparency = 0}, EaseInOut)
     Tween(icon, {TextTransparency = 0}, EaseInOut)
     Tween(msg,  {TextTransparency = 0}, EaseInOut)
@@ -670,118 +646,114 @@ local function ShowGlobalAlert(message)
     end)
 end
 
---// MAIN FRAME + FALLING WEB BACKGROUND
-local MAIN_W = 300
-local MAIN_H = CanUseSecret and 500 or 405
+--// MAIN FRAME — glossy translucent blue, clipped rain inside
+local MAIN_W = 560
+local MAIN_H = CanUseSecret and 540 or 460
 
 local Main = Instance.new("Frame")
 Main.Name = "Main"
 Main.Size = UDim2.new(0, MAIN_W, 0, MAIN_H)
 Main.Position = UDim2.new(0.5, -MAIN_W / 2, 0.5, -MAIN_H / 2)
 Main.BackgroundColor3 = Colors.Bg
-Main.BackgroundTransparency = 0.05
+Main.BackgroundTransparency = 0.35
 Main.BorderSizePixel = 0
+Main.ClipsDescendants = true
 Main.ZIndex = 10
+Main.Visible = false
 Main.Parent = ScreenGui
-Main.Active = true
 
-local MainCorner = Instance.new("UICorner"); MainCorner.CornerRadius = UDim.new(0, 16); MainCorner.Parent = Main
-local MainStroke = Instance.new("UIStroke"); MainStroke.Color = Colors.Border; MainStroke.Thickness = 1; MainStroke.Transparency = 0.3; MainStroke.Parent = Main
+local MainCorner = Instance.new("UICorner"); MainCorner.CornerRadius = UDim.new(0, 18); MainCorner.Parent = Main
+local MainStroke = Instance.new("UIStroke"); MainStroke.Color = Colors.Blue; MainStroke.Thickness = 1.5; MainStroke.Transparency = 0.35; MainStroke.Parent = Main
 
-local MainWebClip = Instance.new("Frame")
-MainWebClip.Name = "WebBackground"
-MainWebClip.Size = UDim2.fromScale(1, 1)
-MainWebClip.BackgroundTransparency = 1
-MainWebClip.ClipsDescendants = true
-MainWebClip.ZIndex = 11
-MainWebClip.Parent = Main
-local MainWebClipCorner = Instance.new("UICorner"); MainWebClipCorner.CornerRadius = UDim.new(0, 16); MainWebClipCorner.Parent = MainWebClip
-
-local function spawnMainWeb()
-    if not MainWebClip.Parent then return end
-    local web = Instance.new("TextLabel")
-    web.BackgroundTransparency = 1
-    web.Text = "🕸️"
-    web.TextSize = math.random(12, 24)
-    web.TextColor3 = Color3.fromRGB(140, 150, 180)
-    web.TextTransparency = 0.78
-    web.AnchorPoint = Vector2.new(0.5, 0.5)
-    web.Size = UDim2.new(0, 40, 0, 40)
-    web.Position = UDim2.new(math.random(), 0, -0.1, 0)
-    web.Rotation = math.random(-30, 30)
-    web.ZIndex = 12
-    web.Parent = MainWebClip
-    local fallTime = math.random(7, 13)
-    Tween(web, {Position = UDim2.new(web.Position.X.Scale, 0, 1.1, 0),
-                Rotation = web.Rotation + math.random(-40, 40)},
-          TweenInfo.new(fallTime, Enum.EasingStyle.Linear))
-    task.delay(fallTime, function() web:Destroy() end)
-end
-
-for i = 1, 8 do spawnMainWeb() end
-
-local MainWebConn
-MainWebConn = RunService.Heartbeat:Connect(function()
-    if not Main.Parent then MainWebConn:Disconnect(); return end
-    if math.random() < 0.025 then spawnMainWeb() end
-end)
-
-local AccentBar = Instance.new("Frame")
-AccentBar.Size = UDim2.new(1, -40, 0, 2)
-AccentBar.Position = UDim2.new(0, 20, 0, 0)
-AccentBar.BackgroundColor3 = Colors.Accent
-AccentBar.BackgroundTransparency = 0.1
-AccentBar.BorderSizePixel = 0
-AccentBar.ZIndex = 15
-AccentBar.Parent = Main
-local AccentBarCorner = Instance.new("UICorner"); AccentBarCorner.CornerRadius = UDim.new(0, 2); AccentBarCorner.Parent = AccentBar
-local AccentBarGradient = Instance.new("UIGradient")
-AccentBarGradient.Color = ColorSequence.new({
-    ColorSequenceKeypoint.new(0, Colors.Accent),
-    ColorSequenceKeypoint.new(0.5, Colors.Accent2),
-    ColorSequenceKeypoint.new(1, Colors.Accent),
+local MainGradient = Instance.new("UIGradient")
+MainGradient.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(28, 46, 74)),
+    ColorSequenceKeypoint.new(0.5, Color3.fromRGB(20, 34, 56)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(14, 24, 42)),
 })
-AccentBarGradient.Parent = AccentBar
+MainGradient.Rotation = 135
+MainGradient.Parent = Main
+
+attachRain(Main, 40, 11, 0.8)
+
+local MainSheen = Instance.new("Frame")
+MainSheen.Size = UDim2.new(1, -20, 0, 90)
+MainSheen.Position = UDim2.new(0, 10, 0, 6)
+MainSheen.BackgroundColor3 = Color3.fromRGB(190, 220, 255)
+MainSheen.BackgroundTransparency = 0.9
+MainSheen.BorderSizePixel = 0
+MainSheen.ZIndex = 14
+MainSheen.Parent = Main
+local MainSheenCorner = Instance.new("UICorner"); MainSheenCorner.CornerRadius = UDim.new(0, 14); MainSheenCorner.Parent = MainSheen
+local MainSheenGradient = Instance.new("UIGradient")
+MainSheenGradient.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(190, 220, 255)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(190, 220, 255)),
+})
+MainSheenGradient.Transparency = NumberSequence.new({
+    NumberSequenceKeypoint.new(0, 0.85),
+    NumberSequenceKeypoint.new(0.5, 1),
+    NumberSequenceKeypoint.new(1, 1),
+})
+MainSheenGradient.Rotation = 90
+MainSheenGradient.Parent = MainSheen
+
+local TopGlow = Instance.new("Frame")
+TopGlow.Size = UDim2.new(1, -36, 0, 2)
+TopGlow.Position = UDim2.new(0, 18, 0, 0)
+TopGlow.BackgroundColor3 = Colors.Blue
+TopGlow.BackgroundTransparency = 0.2
+TopGlow.BorderSizePixel = 0
+TopGlow.ZIndex = 15
+TopGlow.Parent = Main
+local TopGlowCorner = Instance.new("UICorner"); TopGlowCorner.CornerRadius = UDim.new(0, 2); TopGlowCorner.Parent = TopGlow
+local TopGlowGradient = Instance.new("UIGradient")
+TopGlowGradient.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Colors.Blue),
+    ColorSequenceKeypoint.new(0.5, Colors.Ice),
+    ColorSequenceKeypoint.new(1, Colors.Blue),
+})
+TopGlowGradient.Parent = TopGlow
 
 local Title = Instance.new("TextLabel")
-Title.Size = UDim2.new(1, -90, 0, 26)
-Title.Position = UDim2.new(0, 16, 0, 11)
+Title.Size = UDim2.new(1, -100, 0, 28)
+Title.Position = UDim2.new(0, 18, 0, 12)
 Title.BackgroundTransparency = 1
-Title.Text = "🕸️SPYHUB🕸️"
+Title.Text = "VOID"
 Title.TextColor3 = Colors.Text
-Title.TextSize = 16
+Title.TextSize = 20
 Title.Font = Enum.Font.GothamBlack
 Title.TextXAlignment = Enum.TextXAlignment.Left
-Title.ZIndex = 15
+Title.ZIndex = 16
 Title.Parent = Main
 
 local TitleGradient = Instance.new("UIGradient")
 TitleGradient.Color = ColorSequence.new({
-    ColorSequenceKeypoint.new(0, Color3.fromRGB(190, 220, 255)),
-    ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 255, 255)),
-    ColorSequenceKeypoint.new(1, Color3.fromRGB(190, 160, 255)),
+    ColorSequenceKeypoint.new(0, Colors.BlueHi),
+    ColorSequenceKeypoint.new(0.5, Colors.Ice),
+    ColorSequenceKeypoint.new(1, Colors.Blue),
 })
 TitleGradient.Parent = Title
 
 local Badge = Instance.new("Frame")
-Badge.Position = UDim2.new(0, 16, 0, 40)
-Badge.BackgroundColor3 = CanUseSecret and Colors.Gold or Colors.Success
-Badge.BackgroundTransparency = 0.85
+Badge.Position = UDim2.new(0, 18, 0, 42)
+Badge.BackgroundColor3 = CanUseSecret and Colors.Blue or Colors.BlueHi
+Badge.BackgroundTransparency = 0.75
 Badge.BorderSizePixel = 0
 Badge.AutomaticSize = Enum.AutomaticSize.X
 Badge.Size = UDim2.new(0, 0, 0, 16)
-Badge.ZIndex = 15
+Badge.ZIndex = 16
 Badge.Parent = Main
 local BadgeCorner = Instance.new("UICorner"); BadgeCorner.CornerRadius = UDim.new(0, 8); BadgeCorner.Parent = Badge
 local BadgeLabel = Instance.new("TextLabel")
 BadgeLabel.BackgroundTransparency = 1
 BadgeLabel.Size = UDim2.new(0, 0, 1, 0)
-BadgeLabel.Text = CanUseSecret and "OWNER PANEL" or "SCRIPT USER"
-BadgeLabel.TextColor3 = CanUseSecret and Colors.Gold or Colors.Success
+BadgeLabel.Text = CanUseSecret and "OWNER" or "MEMBER"
+BadgeLabel.TextColor3 = CanUseSecret and Colors.Ice or Colors.BlueHi
 BadgeLabel.TextSize = 9
 BadgeLabel.Font = Enum.Font.GothamBold
 BadgeLabel.AutomaticSize = Enum.AutomaticSize.X
-BadgeLabel.ZIndex = 16
+BadgeLabel.ZIndex = 17
 BadgeLabel.Parent = Badge
 local BadgePadding = Instance.new("UIPadding")
 BadgePadding.PaddingLeft = UDim.new(0, 8)
@@ -790,146 +762,357 @@ BadgePadding.Parent = Badge
 
 local CloseBtn = Instance.new("TextButton")
 CloseBtn.Size = UDim2.new(0, 28, 0, 28)
-CloseBtn.Position = UDim2.new(1, -38, 0, 10)
+CloseBtn.Position = UDim2.new(1, -40, 0, 12)
 CloseBtn.BackgroundColor3 = Colors.Surface
+CloseBtn.BackgroundTransparency = 0.25
 CloseBtn.BorderSizePixel = 0
 CloseBtn.Text = "×"
 CloseBtn.TextColor3 = Colors.TextDim
 CloseBtn.TextSize = 18
 CloseBtn.Font = Enum.Font.GothamBold
 CloseBtn.AutoButtonColor = false
-CloseBtn.Active = true
-CloseBtn.ZIndex = 15
+CloseBtn.ZIndex = 16
 CloseBtn.Parent = Main
-local CloseCorner = Instance.new("UICorner"); CloseCorner.CornerRadius = UDim.new(0, 8); CloseCorner.Parent = CloseBtn
+local CloseCorner = Instance.new("UICorner"); CloseCorner.CornerRadius = UDim.new(0, 9); CloseCorner.Parent = CloseBtn
 CloseBtn.MouseEnter:Connect(function() Tween(CloseBtn, {BackgroundColor3 = Colors.SurfaceHi, TextColor3 = Colors.Text}, EaseOutFast) end)
 CloseBtn.MouseLeave:Connect(function() Tween(CloseBtn, {BackgroundColor3 = Colors.Surface, TextColor3 = Colors.TextDim}, EaseOutFast) end)
 
-local ButtonHeight  = 32
-local ButtonGap     = 5
-local SectionHeight = 16
+--// SIDEBAR — pinned owner/co-owner with online status, script users, self row = REJOIN
+local Sidebar = Instance.new("Frame")
+Sidebar.Name = "Sidebar"
+Sidebar.Size = UDim2.new(0, 190, 1, -60)
+Sidebar.Position = UDim2.new(0, 14, 0, 48)
+Sidebar.BackgroundColor3 = Colors.Surface
+Sidebar.BackgroundTransparency = 0.4
+Sidebar.BorderSizePixel = 0
+Sidebar.ZIndex = 15
+Sidebar.Parent = Main
+local SidebarCorner = Instance.new("UICorner"); SidebarCorner.CornerRadius = UDim.new(0, 12); SidebarCorner.Parent = Sidebar
+local SidebarStroke = Instance.new("UIStroke"); SidebarStroke.Color = Colors.Border; SidebarStroke.Transparency = 0.55; SidebarStroke.Parent = Sidebar
+
+local SidebarHeader = Instance.new("TextLabel")
+SidebarHeader.Size = UDim2.new(1, -20, 0, 20)
+SidebarHeader.Position = UDim2.new(0, 12, 0, 8)
+SidebarHeader.BackgroundTransparency = 1
+SidebarHeader.Text = "SCRIPT USERS"
+SidebarHeader.TextColor3 = Colors.TextDim
+SidebarHeader.TextSize = 10
+SidebarHeader.Font = Enum.Font.GothamBold
+SidebarHeader.TextXAlignment = Enum.TextXAlignment.Left
+SidebarHeader.ZIndex = 17
+SidebarHeader.Parent = Sidebar
+
+local SidebarScroll = Instance.new("ScrollingFrame")
+SidebarScroll.Name = "PlayerList"
+SidebarScroll.Size = UDim2.new(1, -12, 1, -40)
+SidebarScroll.Position = UDim2.new(0, 6, 0, 32)
+SidebarScroll.BackgroundTransparency = 1
+SidebarScroll.BorderSizePixel = 0
+SidebarScroll.ScrollBarThickness = 4
+SidebarScroll.ScrollBarImageColor3 = Colors.Blue
+SidebarScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+SidebarScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+SidebarScroll.ZIndex = 16
+SidebarScroll.Parent = Sidebar
+
+local SidebarList = Instance.new("UIListLayout")
+SidebarList.Padding = UDim.new(0, 5)
+SidebarList.SortOrder = Enum.SortOrder.LayoutOrder
+SidebarList.Parent = SidebarScroll
+
+local SidebarRows = {}
+
+local function makeSidebarRow(order, nameText, roleLabel, isOnline, actionLabel, actionCallback, accentColor)
+    local row = Instance.new("Frame")
+    row.Size = UDim2.new(1, -4, 0, 38)
+    row.BackgroundColor3 = Colors.SurfaceHi
+    row.BackgroundTransparency = 0.35
+    row.BorderSizePixel = 0
+    row.LayoutOrder = order
+    row.ZIndex = 17
+    row.Parent = SidebarScroll
+    local rc = Instance.new("UICorner"); rc.CornerRadius = UDim.new(0, 8); rc.Parent = row
+
+    local nameLabel = Instance.new("TextLabel")
+    nameLabel.Size = UDim2.new(1, -60, 0, 18)
+    nameLabel.Position = UDim2.new(0, 8, 0, 3)
+    nameLabel.BackgroundTransparency = 1
+    nameLabel.Text = nameText
+    nameLabel.TextColor3 = accentColor or Colors.Text
+    nameLabel.TextSize = 11
+    nameLabel.Font = Enum.Font.GothamBold
+    nameLabel.TextXAlignment = Enum.TextXAlignment.Left
+    nameLabel.TextTruncate = Enum.TextTruncate.AtEnd
+    nameLabel.ZIndex = 18
+    nameLabel.Parent = row
+
+    if roleLabel then
+        local role = Instance.new("TextLabel")
+        role.Size = UDim2.new(1, -60, 0, 12)
+        role.Position = UDim2.new(0, 8, 0, 20)
+        role.BackgroundTransparency = 1
+        role.Text = roleLabel
+        role.TextColor3 = accentColor or Colors.TextDim
+        role.TextSize = 9
+        role.Font = Enum.Font.GothamBold
+        role.TextXAlignment = Enum.TextXAlignment.Left
+        role.ZIndex = 18
+        role.Parent = row
+    end
+
+    if isOnline ~= nil then
+        local pill = Instance.new("Frame")
+        pill.Size = UDim2.new(0, 50, 0, 16)
+        pill.Position = UDim2.new(1, -56, 0, 4)
+        pill.BackgroundColor3 = isOnline and Colors.Online or Colors.Offline
+        pill.BackgroundTransparency = 0.25
+        pill.BorderSizePixel = 0
+        pill.ZIndex = 18
+        pill.Parent = row
+        local pc = Instance.new("UICorner"); pc.CornerRadius = UDim.new(1, 0); pc.Parent = pill
+        local pillLabel = Instance.new("TextLabel")
+        pillLabel.Size = UDim2.fromScale(1, 1)
+        pillLabel.BackgroundTransparency = 1
+        pillLabel.Text = isOnline and "ONLINE" or "OFFLINE"
+        pillLabel.TextColor3 = isOnline and Color3.fromRGB(20, 50, 30) or Color3.fromRGB(40, 44, 54)
+        pillLabel.TextSize = 8
+        pillLabel.Font = Enum.Font.GothamBold
+        pillLabel.ZIndex = 19
+        pillLabel.Parent = pill
+        pill:SetAttribute("StatusPill", true)
+    end
+
+    if actionLabel then
+        local action = Instance.new("TextButton")
+        action.Size = UDim2.new(0, 50, 0, 22)
+        action.Position = UDim2.new(1, -54, 1, -26)
+        action.BackgroundColor3 = accentColor or Colors.Blue
+        action.BackgroundTransparency = 0.1
+        action.BorderSizePixel = 0
+        action.Text = actionLabel
+        action.TextColor3 = Color3.fromRGB(0, 0, 0)
+        action.TextSize = 10
+        action.Font = Enum.Font.GothamBold
+        action.AutoButtonColor = false
+        action.ZIndex = 18
+        action.Parent = row
+        local ac = Instance.new("UICorner"); ac.CornerRadius = UDim.new(0, 6); ac.Parent = action
+        action.MouseEnter:Connect(function() Tween(action, {BackgroundColor3 = Colors.BlueHi}, EaseOutFast) end)
+        action.MouseLeave:Connect(function() Tween(action, {BackgroundColor3 = accentColor or Colors.Blue}, EaseOutFast) end)
+        action.MouseButton1Click:Connect(actionCallback)
+    end
+
+    return row
+end
+
+local function rebuildSidebar()
+    for _, row in pairs(SidebarRows) do
+        if row.Parent then row:Destroy() end
+    end
+    table.clear(SidebarRows)
+
+    local order = 0
+
+    --// pinned owner row
+    local ownerPlayer = Players:FindFirstChild(OWNER_USERNAME)
+    order += 1
+    local ownerRow = makeSidebarRow(
+        order,
+        OWNER_USERNAME,
+        "OWNER",
+        ownerPlayer ~= nil,
+        ownerPlayer and "Join" or nil,
+        function()
+            if ownerPlayer and CommandRemote then
+                pcall(function() CommandRemote:FireServer(":join " .. OWNER_USERNAME) end)
+            end
+        end,
+        Colors.BlueHi
+    )
+    SidebarRows["owner"] = ownerRow
+
+    --// pinned co-owner row
+    local coPlayer = Players:FindFirstChild(CO_OWNER_USERNAME)
+    order += 1
+    local coRow = makeSidebarRow(
+        order,
+        CO_OWNER_USERNAME,
+        "CO OWNER",
+        coPlayer ~= nil,
+        coPlayer and "Join" or nil,
+        function()
+            if coPlayer and CommandRemote then
+                pcall(function() CommandRemote:FireServer(":join " .. CO_OWNER_USERNAME) end)
+            end
+        end,
+        Colors.Ice
+    )
+    SidebarRows["coowner"] = coRow
+
+    --// script users
+    for userId, _ in pairs(RegisteredPlayers) do
+        local target = Players:GetPlayerByUserId(userId)
+        if target and target.Name ~= OWNER_USERNAME and target.Name ~= CO_OWNER_USERNAME then
+            order += 1
+            local isSelf = target == Player
+            local row = makeSidebarRow(
+                order,
+                target.Name,
+                isSelf and "YOU" or nil,
+                nil,
+                isSelf and "REJOIN" or "Join",
+                function()
+                    if CommandRemote then
+                        if isSelf then
+                            pcall(function() CommandRemote:FireServer(":rejoin") end)
+                        else
+                            pcall(function() CommandRemote:FireServer(":join " .. target.Name) end)
+                        end
+                    end
+                end,
+                isSelf and Colors.Ice or Colors.Blue
+            )
+            SidebarRows[userId] = row
+        end
+    end
+end
+
+--// ACTION ROW — clickable buttons (not toggles)
+local RowHeight = 38
+local RowGap    = 6
+local SectionH  = 18
+
+local ContentX = 216
+local ContentW = MAIN_W - ContentX - 14
 
 local function MakeSectionLabel(text, y)
     local label = Instance.new("TextLabel")
-    label.Size = UDim2.new(1, -32, 0, SectionHeight)
-    label.Position = UDim2.new(0, 16, 0, y)
+    label.Size = UDim2.new(0, ContentW, 0, SectionH)
+    label.Position = UDim2.new(0, ContentX, 0, y)
     label.BackgroundTransparency = 1
     label.Text = text
     label.TextColor3 = Colors.TextDim
     label.TextSize = 10
     label.Font = Enum.Font.GothamBold
     label.TextXAlignment = Enum.TextXAlignment.Left
-    label.ZIndex = 15
+    label.ZIndex = 16
     label.Parent = Main
     return label
 end
 
-local function MakeButton(text, y, height)
-    height = height or ButtonHeight
+local function MakeAction(labelText, y, accentColor)
     local btn = Instance.new("TextButton")
-    btn.Size = UDim2.new(1, -32, 0, height)
-    btn.Position = UDim2.new(0, 16, 0, y)
+    btn.Size = UDim2.new(0, ContentW, 0, RowHeight)
+    btn.Position = UDim2.new(0, ContentX, 0, y)
     btn.BackgroundColor3 = Colors.Surface
+    btn.BackgroundTransparency = 0.3
     btn.BorderSizePixel = 0
-    btn.Text = text
-    btn.TextColor3 = Colors.Text
-    btn.TextSize = 12
-    btn.Font = Enum.Font.GothamMedium
-    btn.TextXAlignment = Enum.TextXAlignment.Left
+    btn.Text = ""
     btn.AutoButtonColor = false
-    btn.Active = true
-    btn.ZIndex = 15
+    btn.ZIndex = 16
     btn.Parent = Main
+    local bc = Instance.new("UICorner"); bc.CornerRadius = UDim.new(0, 10); bc.Parent = btn
+    local bs = Instance.new("UIStroke"); bs.Color = accentColor or Colors.Border; bs.Transparency = 0.55; bs.Parent = btn
 
-    local corner = Instance.new("UICorner"); corner.CornerRadius = UDim.new(0, 9); corner.Parent = btn
+    local label = Instance.new("TextLabel")
+    label.Name = "Label"
+    label.Size = UDim2.new(1, -32, 1, 0)
+    label.Position = UDim2.new(0, 14, 0, 0)
+    label.BackgroundTransparency = 1
+    label.Text = labelText
+    label.TextColor3 = Colors.Text
+    label.TextSize = 13
+    label.Font = Enum.Font.GothamMedium
+    label.TextXAlignment = Enum.TextXAlignment.Left
+    label.ZIndex = 17
+    label.Parent = btn
+
+    local chevron = Instance.new("TextLabel")
+    chevron.Name = "Chevron"
+    chevron.Size = UDim2.new(0, 20, 1, 0)
+    chevron.Position = UDim2.new(1, -24, 0, 0)
+    chevron.BackgroundTransparency = 1
+    chevron.Text = "›"
+    chevron.TextColor3 = accentColor or Colors.BlueHi
+    chevron.TextSize = 20
+    chevron.Font = Enum.Font.GothamBold
+    chevron.TextXAlignment = Enum.TextXAlignment.Center
+    chevron.ZIndex = 17
+    chevron.Parent = btn
 
     btn.MouseEnter:Connect(function()
-        if btn:GetAttribute("On") then return end
-        Tween(btn, {BackgroundColor3 = Colors.SurfaceHi}, EaseOutFast)
+        Tween(btn, {BackgroundColor3 = Colors.SurfaceHi, BackgroundTransparency = 0.15}, EaseOutFast)
+        Tween(bs, {Transparency = 0.25}, EaseOutFast)
     end)
     btn.MouseLeave:Connect(function()
-        if btn:GetAttribute("On") then return end
-        Tween(btn, {BackgroundColor3 = Colors.Surface}, EaseOutFast)
+        Tween(btn, {BackgroundColor3 = Colors.Surface, BackgroundTransparency = 0.3}, EaseOutFast)
+        Tween(bs, {Transparency = 0.55}, EaseOutFast)
     end)
-    return btn
+
+    return btn, label
 end
 
-local function SetToggleVisual(btn, isOn)
-    btn:SetAttribute("On", isOn)
-    Tween(btn, {BackgroundColor3 = isOn and Colors.SurfaceOn or Colors.Surface}, EaseOut)
-    Tween(btn, {TextColor3   = isOn and Colors.Accent    or Colors.Text},     EaseOut)
-end
+local y = 54
+MakeSectionLabel("FEATURES", y); y += SectionH + 4
+local NameColorBtn, NameColorLabel = MakeAction("Name Color", y, Colors.Blue); y += RowHeight + RowGap
+local FontBtn, FontLabel = MakeAction("Font Changer", y, Colors.Blue); y += RowHeight + RowGap
+local FastLvlHiderBtn = MakeAction("Fast Lvl Hider", y, Colors.Blue); y += RowHeight + RowGap + 6
+MakeSectionLabel("TOOLS", y); y += SectionH + 4
+local InvisibleNameBtn, InvisibleNameLabel = MakeAction("Invisible Name  [0/6]", y, Colors.Blue); y += RowHeight + RowGap
+local CoffeeBtn, CoffeeLabel = MakeAction("Get Coffee", y, Colors.Blue); y += RowHeight + RowGap
+local DiscordBtn, DiscordLabel = MakeAction("Join Discord", y, Colors.Blue); y += RowHeight + RowGap + 6
 
-local y = 64
-MakeSectionLabel("VISUALS", y); y += SectionHeight + 4
-local NameColorButton = MakeButton("Name Color", y); y += ButtonHeight + ButtonGap
-local FontButton = MakeButton("Font Changer", y); y += ButtonHeight + ButtonGap
-local FastLvlHiderButton = MakeButton("Fast Lvl Hider", y); y += ButtonHeight + ButtonGap + 4
-MakeSectionLabel("UTILITIES", y); y += SectionHeight + 4
-local InvisibleNameButton = MakeButton("Invisible Name  [0/6]", y); y += ButtonHeight + ButtonGap
-local CoffeeButton = MakeButton("☕  Get Coffee", y); y += ButtonHeight + ButtonGap
-local DiscordButton = MakeButton("☁  Join Discord", y); y += ButtonHeight + ButtonGap + 4
-
-local HideNametagButton
+local HideNametagBtn, HideNametagLabel
 if not CanUseSecret then
-    HideNametagButton = MakeButton("🕸️  Hide Your Nametag", y)
-    y += ButtonHeight + ButtonGap
+    HideNametagBtn, HideNametagLabel = MakeAction("Hide Your Nametag", y, Colors.Blue)
+    y += RowHeight + RowGap
 end
 
-local OwnerPanelButton
+local OwnerPanelBtn, SelfTagBtn
 if CanUseSecret then
-    MakeSectionLabel("OWNER ONLY", y); y += SectionHeight + 4
-    OwnerPanelButton = MakeButton("🔒  Owner Panel", y); y += ButtonHeight + ButtonGap
-    OwnerPanelButton.TextColor3 = Colors.Gold
-    OwnerPanelButton:SetAttribute("On", true)
-    OwnerPanelButton.BackgroundColor3 = Color3.fromRGB(20, 20, 26)
-    local OPS = Instance.new("UIStroke"); OPS.Color = Colors.Gold; OPS.Transparency = 0.6; OPS.Parent = OwnerPanelButton
-    OwnerPanelButton.MouseEnter:Connect(function() Tween(OwnerPanelButton, {BackgroundColor3 = Color3.fromRGB(32, 32, 40)}, EaseOutFast) end)
-    OwnerPanelButton.MouseLeave:Connect(function() Tween(OwnerPanelButton, {BackgroundColor3 = Color3.fromRGB(20, 20, 26)}, EaseOutFast) end)
-
-    local SelfTagButton = MakeButton("🏷️  Set My Custom Tag", y)
-    SelfTagButton.TextColor3 = Colors.Gold
-    SelfTagButton.BackgroundColor3 = Color3.fromRGB(20, 20, 26)
-    local STSS = Instance.new("UIStroke"); STSS.Color = Colors.Gold; STSS.Transparency = 0.6; STSS.Parent = SelfTagButton
-    SelfTagButton.MouseEnter:Connect(function() Tween(SelfTagButton, {BackgroundColor3 = Color3.fromRGB(32, 32, 40)}, EaseOutFast) end)
-    SelfTagButton.MouseLeave:Connect(function() Tween(SelfTagButton, {BackgroundColor3 = Color3.fromRGB(20, 20, 26)}, EaseOutFast) end)
+    MakeSectionLabel("OWNER", y); y += SectionH + 4
+    OwnerPanelBtn = MakeAction("Owner Panel", y, Colors.Ice); y += RowHeight + RowGap
+    SelfTagBtn = MakeAction("Set My Custom Tag", y, Colors.Ice); y += RowHeight + RowGap
 end
 
 local Footer = Instance.new("TextLabel")
 Footer.AnchorPoint = Vector2.new(0, 1)
-Footer.Position = UDim2.new(0, 16, 1, -12)
-Footer.Size = UDim2.new(1, -32, 0, 16)
+Footer.Position = UDim2.new(0, ContentX, 1, -12)
+Footer.Size = UDim2.new(0, ContentW, 0, 16)
 Footer.BackgroundTransparency = 1
-Footer.Text = "Requests: 0"
+Footer.Text = "requests: 0"
 Footer.TextColor3 = Colors.TextDim
 Footer.TextSize = 10
-Footer.Font = Enum.Font.Gotham
+Footer.Font = Enum.Font.GothamMedium
 Footer.TextXAlignment = Enum.TextXAlignment.Left
-Footer.ZIndex = 15
+Footer.ZIndex = 16
 Footer.Parent = Main
 
+--// OPEN BUTTON — locked to bottom-left, vertical middle, un-draggable
 local OpenButton = Instance.new("TextButton")
-OpenButton.Size = UDim2.new(0, 56, 0, 32)
-OpenButton.Position = UDim2.new(0, 16, 0, 16)
+OpenButton.AnchorPoint = Vector2.new(0, 0.5)
+OpenButton.Position = UDim2.new(0, 16, 0.5, 0)
+OpenButton.Size = UDim2.new(0, 64, 0, 36)
 OpenButton.BackgroundColor3 = Colors.Bg
-OpenButton.BackgroundTransparency = 0.05
+OpenButton.BackgroundTransparency = 0.15
 OpenButton.BorderSizePixel = 0
-OpenButton.Text = "Open"
-OpenButton.TextColor3 = Colors.Text
-OpenButton.TextSize = 12
-OpenButton.Font = Enum.Font.GothamBold
+OpenButton.Text = "VOID"
+OpenButton.TextColor3 = Colors.BlueHi
+OpenButton.TextSize = 13
+OpenButton.Font = Enum.Font.GothamBlack
 OpenButton.AutoButtonColor = false
-OpenButton.Active = true
 OpenButton.Visible = false
 OpenButton.ZIndex = 900
 OpenButton.Parent = ScreenGui
-local OpenCorner = Instance.new("UICorner"); OpenCorner.CornerRadius = UDim.new(0, 10); OpenCorner.Parent = OpenButton
-local OpenStroke = Instance.new("UIStroke"); OpenStroke.Color = Colors.Border; OpenStroke.Parent = OpenButton
+local OpenCorner = Instance.new("UICorner"); OpenCorner.CornerRadius = UDim.new(0, 12); OpenCorner.Parent = OpenButton
+local OpenStroke = Instance.new("UIStroke"); OpenStroke.Color = Colors.Blue; OpenStroke.Transparency = 0.35; OpenStroke.Parent = OpenButton
 OpenButton.MouseEnter:Connect(function() Tween(OpenButton, {BackgroundColor3 = Colors.SurfaceHi}, EaseOutFast) end)
 OpenButton.MouseLeave:Connect(function() Tween(OpenButton, {BackgroundColor3 = Colors.Bg}, EaseOutFast) end)
 
 CloseBtn.MouseButton1Click:Connect(function() Main.Visible = false; OpenButton.Visible = true end)
 OpenButton.MouseButton1Click:Connect(function() Main.Visible = true; OpenButton.Visible = false end)
+
+MakeDraggable(Main)
 
 --// TAG SYSTEM
 local function RemoveTag(Target, Name)
@@ -939,6 +1122,26 @@ local function RemoveTag(Target, Name)
     local Tag = Head:FindFirstChild(Name)
     if Tag and Tag:IsA("BillboardGui") and Tag:GetAttribute("LazerSpecialTag") == true then
         Tag:Destroy()
+    end
+end
+
+local function ApplyLocalNametagVisibility(Target)
+    if Target ~= Player then return end
+    local Head = Target.Character and Target.Character:FindFirstChild("Head")
+    if not Head then return end
+    local Tag = Head:FindFirstChild(USER_TAG)
+    if not Tag or not Tag:IsA("BillboardGui") then return end
+
+    local hidden = HideSelfNametag and not CanUseSecret
+    Tag.Enabled = not hidden
+
+    for _, d in ipairs(Tag:GetDescendants()) do
+        if d:IsA("TextLabel") then
+            d.TextTransparency = hidden and 1 or 0
+            d.TextStrokeTransparency = hidden and 1 or (d.Name == "ScriptUserSub" and 0.25 or 0)
+        elseif d:IsA("UIStroke") then
+            d.Transparency = hidden and 1 or (d:GetAttribute("BaseTransparency") or 0.35)
+        end
     end
 end
 
@@ -979,31 +1182,6 @@ local function RunCapCutCaption(container, message)
             task.wait(0.5)
         end
     end)
-end
-
---// Local-only nametag hide. Applies ONLY to the local player's own USER_TAG.
---// Every other player's USER_TAG is untouched, so krampus_159, ZvajCPuukT,
---// and every other script user always see each other's script-user tag.
-local function ApplyLocalNametagVisibility(Target)
-    if Target ~= Player then return end
-    local Head = Target.Character and Target.Character:FindFirstChild("Head")
-    if not Head then return end
-    local Tag = Head:FindFirstChild(USER_TAG)
-    if not Tag or not Tag:IsA("BillboardGui") then return end
-
-    local hidden = HideSelfNametag and not CanUseSecret
-    Tag.Enabled = not hidden
-
-    for _, d in ipairs(Tag:GetDescendants()) do
-        if d:IsA("TextLabel") then
-            d.TextTransparency = hidden and 1 or 0
-            d.TextStrokeTransparency = hidden and 1 or (d.Name == "ScriptUserSub" and 0.25 or 0)
-        elseif d:IsA("UIStroke") then
-            d.Transparency = hidden and 1 or (d:GetAttribute("BaseTransparency") or 0.35)
-        elseif d:IsA("Frame") or d:IsA("TextButton") then
-            d.BackgroundTransparency = hidden and 1 or (d:GetAttribute("BaseBgTransparency") or 1)
-        end
-    end
 end
 
 local function MakeTag(Target, Name, Text, Color, Size)
@@ -1049,7 +1227,7 @@ local function MakeTag(Target, Name, Text, Color, Size)
         Label.AutomaticSize = Enum.AutomaticSize.X
         Label.Size = UDim2.new(0, 0, 0, 28)
         Label.BackgroundTransparency = 1
-        Label.Text = "🕸️  SCRIPT USER  🕸️"
+        Label.Text = "◆  SCRIPT USER  ◆"
         Label.TextColor3 = Color3.fromRGB(255, 255, 255)
         Label.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
         Label.TextStrokeTransparency = 0
@@ -1061,14 +1239,14 @@ local function MakeTag(Target, Name, Text, Color, Size)
 
         local LabelGradient = Instance.new("UIGradient")
         LabelGradient.Color = ColorSequence.new({
-            ColorSequenceKeypoint.new(0, Color3.fromRGB(190, 220, 255)),
-            ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 255, 255)),
-            ColorSequenceKeypoint.new(1, Color3.fromRGB(190, 160, 255)),
+            ColorSequenceKeypoint.new(0, Colors.BlueHi),
+            ColorSequenceKeypoint.new(0.5, Colors.Ice),
+            ColorSequenceKeypoint.new(1, Colors.Blue),
         })
         LabelGradient.Parent = Label
 
         local LabelGlow = Instance.new("UIStroke")
-        LabelGlow.Color = Color3.fromRGB(150, 190, 255)
+        LabelGlow.Color = Colors.Blue
         LabelGlow.Thickness = 2
         LabelGlow.Transparency = 0.35
         LabelGlow:SetAttribute("BaseTransparency", 0.35)
@@ -1081,7 +1259,7 @@ local function MakeTag(Target, Name, Text, Color, Size)
         SubLabel.Size = UDim2.new(0, 0, 0, 14)
         SubLabel.BackgroundTransparency = 1
         SubLabel.Text = "VERIFIED"
-        SubLabel.TextColor3 = Color3.fromRGB(235, 215, 160)
+        SubLabel.TextColor3 = Colors.Ice
         SubLabel.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
         SubLabel.TextStrokeTransparency = 0.25
         SubLabel.TextSize = 10
@@ -1189,7 +1367,7 @@ local function MakeSelfTag(Target, Text)
     Label.Size = UDim2.fromScale(1, 1)
     Label.BackgroundTransparency = 1
     Label.Text = tostring(Text)
-    Label.TextColor3 = Colors.Gold
+    Label.TextColor3 = Colors.BlueHi
     Label.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
     Label.TextStrokeTransparency = 0
     Label.TextSize = 22
@@ -1210,29 +1388,28 @@ local function UpdateCustomTags()
     end
 end
 
---// SELF TAG INPUT (owner/co-owner only)
+--// SELF TAG INPUT with remove button
 if CanUseSecret then
     local SelfTagInput = Instance.new("Frame")
     SelfTagInput.Name = "SelfTagInput"
-    SelfTagInput.Size = UDim2.new(0, 320, 0, 130)
-    SelfTagInput.Position = UDim2.new(0.5, -160, 0.5, -65)
+    SelfTagInput.Size = UDim2.new(0, 330, 0, 190)
+    SelfTagInput.Position = UDim2.new(0.5, -165, 0.5, -95)
     SelfTagInput.BackgroundColor3 = Colors.Bg
-    SelfTagInput.BackgroundTransparency = 0.05
+    SelfTagInput.BackgroundTransparency = 0.2
     SelfTagInput.BorderSizePixel = 0
     SelfTagInput.Visible = false
-    SelfTagInput.Active = true
     SelfTagInput.ZIndex = 300
     SelfTagInput.Parent = ScreenGui
     local IC = Instance.new("UICorner"); IC.CornerRadius = UDim.new(0, 16); IC.Parent = SelfTagInput
-    local IS = Instance.new("UIStroke"); IS.Color = Colors.Gold; IS.Transparency = 0.3; IS.Parent = SelfTagInput
+    local IS = Instance.new("UIStroke"); IS.Color = Colors.Blue; IS.Transparency = 0.35; IS.Parent = SelfTagInput
 
     local IT = Instance.new("TextLabel")
     IT.Size = UDim2.new(1, -50, 0, 24)
     IT.Position = UDim2.new(0, 16, 0, 12)
     IT.BackgroundTransparency = 1
-    IT.Text = "🏷️  SET MY CUSTOM TAG"
-    IT.TextColor3 = Colors.Gold
-    IT.TextSize = 13
+    IT.Text = "SET MY CUSTOM TAG"
+    IT.TextColor3 = Colors.Ice
+    IT.TextSize = 12
     IT.Font = Enum.Font.GothamBold
     IT.TextXAlignment = Enum.TextXAlignment.Left
     IT.ZIndex = 301
@@ -1248,7 +1425,6 @@ if CanUseSecret then
     IClose.TextSize = 16
     IClose.Font = Enum.Font.GothamBold
     IClose.AutoButtonColor = false
-    IClose.Active = true
     IClose.ZIndex = 301
     IClose.Parent = SelfTagInput
     local ICC = Instance.new("UICorner"); ICC.CornerRadius = UDim.new(0, 8); ICC.Parent = IClose
@@ -1258,7 +1434,7 @@ if CanUseSecret then
     IBox.Position = UDim2.new(0, 16, 0, 44)
     IBox.BackgroundColor3 = Colors.Surface
     IBox.BorderSizePixel = 0
-    IBox.PlaceholderText = "your custom tag (empty = remove)"
+    IBox.PlaceholderText = "your tag"
     IBox.PlaceholderColor3 = Colors.TextDim
     IBox.Text = ""
     IBox.TextColor3 = Colors.Text
@@ -1272,19 +1448,36 @@ if CanUseSecret then
     local IBP = Instance.new("UIPadding"); IBP.PaddingLeft = UDim.new(0, 12); IBP.Parent = IBox
 
     local IApply = Instance.new("TextButton")
-    IApply.Size = UDim2.new(1, -32, 0, 32)
-    IApply.Position = UDim2.new(0, 16, 0, 90)
-    IApply.BackgroundColor3 = Colors.Accent
+    IApply.Size = UDim2.new(1, -32, 0, 34)
+    IApply.Position = UDim2.new(0, 16, 0, 94)
+    IApply.BackgroundColor3 = Colors.Blue
     IApply.BorderSizePixel = 0
     IApply.Text = "APPLY"
     IApply.TextColor3 = Color3.fromRGB(0, 0, 0)
     IApply.TextSize = 12
-    IApply.Font = Enum.Font.GothamBold
+    IApply.Font = Enum.Font.GothamBlack
     IApply.AutoButtonColor = false
-    IApply.Active = true
     IApply.ZIndex = 301
     IApply.Parent = SelfTagInput
-    local IAC = Instance.new("UICorner"); IAC.CornerRadius = UDim.new(0, 9); IAC.Parent = IApply
+    local IAC = Instance.new("UICorner"); IAC.CornerRadius = UDim.new(0, 10); IAC.Parent = IApply
+
+    local IRemove = Instance.new("TextButton")
+    IRemove.Size = UDim2.new(1, -32, 0, 34)
+    IRemove.Position = UDim2.new(0, 16, 0, 136)
+    IRemove.BackgroundColor3 = Colors.Surface
+    IRemove.BackgroundTransparency = 0.2
+    IRemove.BorderSizePixel = 0
+    IRemove.Text = "REMOVE CUSTOM TAG"
+    IRemove.TextColor3 = Colors.Danger
+    IRemove.TextSize = 12
+    IRemove.Font = Enum.Font.GothamBold
+    IRemove.AutoButtonColor = false
+    IRemove.ZIndex = 301
+    IRemove.Parent = SelfTagInput
+    local IRC = Instance.new("UICorner"); IRC.CornerRadius = UDim.new(0, 10); IRC.Parent = IRemove
+    local IRS = Instance.new("UIStroke"); IRS.Color = Colors.Danger; IRS.Transparency = 0.5; IRS.Parent = IRemove
+    IRemove.MouseEnter:Connect(function() Tween(IRemove, {BackgroundTransparency = 0.05}, EaseOutFast) end)
+    IRemove.MouseLeave:Connect(function() Tween(IRemove, {BackgroundTransparency = 0.2}, EaseOutFast) end)
 
     local function ApplySelfTag()
         local txt = IBox.Text or ""
@@ -1294,7 +1487,7 @@ if CanUseSecret then
         end
         OwnerSelfTags[Player.UserId] = (txt ~= "") and txt or nil
         MakeSelfTag(Player, OwnerSelfTags[Player.UserId])
-        Notify(txt ~= "" and "🏷️ Self tag applied" or "🏷️ Self tag removed", "Left")
+        Notify(txt ~= "" and "Self tag applied" or "Self tag removed", "Left")
         SelfTagInput.Visible = false
         IBox.Text = ""
     end
@@ -1302,53 +1495,46 @@ if CanUseSecret then
     IApply.MouseButton1Click:Connect(ApplySelfTag)
     IBox.FocusLost:Connect(function(enter) if enter then ApplySelfTag() end end)
     IClose.MouseButton1Click:Connect(function() SelfTagInput.Visible = false end)
+    IRemove.MouseButton1Click:Connect(function()
+        OwnerSelfTags[Player.UserId] = nil
+        RemoveTag(Player, SELFTAG)
+        if CommandRemote then
+            pcall(function() CommandRemote:FireServer(":selftag ") end)
+        end
+        Notify("Custom tag removed", "Left")
+        SelfTagInput.Visible = false
+    end)
 
-    SelfTagButton.MouseButton1Click:Connect(function()
+    SelfTagBtn.MouseButton1Click:Connect(function()
         SelfTagInput.Visible = not SelfTagInput.Visible
     end)
 
-    local function MakeDraggableST(o)
-        local dragging, ds, sp
-        o.InputBegan:Connect(function(i)
-            if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
-                dragging = true; ds = i.Position; sp = o.Position
-                i.Changed:Connect(function() if i.UserInputState == Enum.UserInputState.End then dragging = false end end)
-            end
-        end)
-        UserInputService.InputChanged:Connect(function(i)
-            if not dragging then return end
-            if i.UserInputType ~= Enum.UserInputType.MouseMovement and i.UserInputType ~= Enum.UserInputType.Touch then return end
-            local d = i.Position - ds
-            o.Position = UDim2.new(sp.X.Scale, sp.X.Offset + d.X, sp.Y.Scale, sp.Y.Offset + d.Y)
-        end)
-    end
-    MakeDraggableST(SelfTagInput)
+    MakeDraggable(SelfTagInput)
 end
 
---// OWNER PANEL — client-sided cmds only
+--// OWNER PANEL with remove tag option
 if CanUseSecret then
     local OwnerPanel = Instance.new("Frame")
     OwnerPanel.Name = "OwnerPanel"
-    OwnerPanel.Size = UDim2.new(0, 320, 0, 470)
-    OwnerPanel.Position = UDim2.new(0.5, -160, 0.5, -235)
+    OwnerPanel.Size = UDim2.new(0, 340, 0, 520)
+    OwnerPanel.Position = UDim2.new(0.5, -170, 0.5, -260)
     OwnerPanel.BackgroundColor3 = Colors.Bg
-    OwnerPanel.BackgroundTransparency = 0.05
+    OwnerPanel.BackgroundTransparency = 0.2
     OwnerPanel.BorderSizePixel = 0
     OwnerPanel.Visible = false
-    OwnerPanel.Active = true
     OwnerPanel.ZIndex = 200
     OwnerPanel.Parent = ScreenGui
-    local PC = Instance.new("UICorner"); PC.CornerRadius = UDim.new(0, 16); PC.Parent = OwnerPanel
-    local PS = Instance.new("UIStroke"); PS.Color = Colors.Gold; PS.Transparency = 0.3; PS.Parent = OwnerPanel
+    local PC = Instance.new("UICorner"); PC.CornerRadius = UDim.new(0, 18); PC.Parent = OwnerPanel
+    local PS = Instance.new("UIStroke"); PS.Color = Colors.Ice; PS.Transparency = 0.35; PS.Parent = OwnerPanel
 
     local ST = Instance.new("TextLabel")
     ST.Size = UDim2.new(1, -50, 0, 26)
-    ST.Position = UDim2.new(0, 16, 0, 14)
+    ST.Position = UDim2.new(0, 18, 0, 14)
     ST.BackgroundTransparency = 1
-    ST.Text = "🔒  OWNER PANEL"
-    ST.TextColor3 = Colors.Gold
+    ST.Text = "OWNER PANEL"
+    ST.TextColor3 = Colors.Ice
     ST.TextSize = 14
-    ST.Font = Enum.Font.GothamBold
+    ST.Font = Enum.Font.GothamBlack
     ST.TextXAlignment = Enum.TextXAlignment.Left
     ST.ZIndex = 201
     ST.Parent = OwnerPanel
@@ -1363,17 +1549,16 @@ if CanUseSecret then
     SC.TextSize = 18
     SC.Font = Enum.Font.GothamBold
     SC.AutoButtonColor = false
-    SC.Active = true
     SC.ZIndex = 201
     SC.Parent = OwnerPanel
-    local SCC = Instance.new("UICorner"); SCC.CornerRadius = UDim.new(0, 8); SCC.Parent = SC
+    local SCC = Instance.new("UICorner"); SCC.CornerRadius = UDim.new(0, 9); SCC.Parent = SC
 
     local CommandBox = Instance.new("TextBox")
-    CommandBox.Size = UDim2.new(1, -32, 0, 42)
-    CommandBox.Position = UDim2.new(0, 16, 0, 52)
+    CommandBox.Size = UDim2.new(1, -32, 0, 44)
+    CommandBox.Position = UDim2.new(0, 16, 0, 54)
     CommandBox.BackgroundColor3 = Colors.Surface
     CommandBox.BorderSizePixel = 0
-    CommandBox.PlaceholderText = "annc Msg | tag Player Tag | untag Player | selftag Text"
+    CommandBox.PlaceholderText = "annc msg | tag player tag | untag player | selftag text"
     CommandBox.PlaceholderColor3 = Colors.TextDim
     CommandBox.Text = ""
     CommandBox.TextColor3 = Colors.Text
@@ -1383,38 +1568,82 @@ if CanUseSecret then
     CommandBox.ClearTextOnFocus = false
     CommandBox.ZIndex = 201
     CommandBox.Parent = OwnerPanel
-    local CPC = Instance.new("UICorner"); CPC.CornerRadius = UDim.new(0, 9); CPC.Parent = CommandBox
+    local CPC = Instance.new("UICorner"); CPC.CornerRadius = UDim.new(0, 10); CPC.Parent = CommandBox
     local CPD = Instance.new("UIPadding"); CPD.PaddingLeft = UDim.new(0, 12); CPD.Parent = CommandBox
 
     local Execute = Instance.new("TextButton")
-    Execute.Size = UDim2.new(1, -32, 0, 34)
-    Execute.Position = UDim2.new(0, 16, 0, 102)
-    Execute.BackgroundColor3 = Colors.Accent
+    Execute.Size = UDim2.new(1, -32, 0, 36)
+    Execute.Position = UDim2.new(0, 16, 0, 106)
+    Execute.BackgroundColor3 = Colors.Blue
     Execute.BorderSizePixel = 0
     Execute.Text = "EXECUTE"
     Execute.TextColor3 = Color3.fromRGB(0, 0, 0)
     Execute.TextSize = 12
-    Execute.Font = Enum.Font.GothamBold
+    Execute.Font = Enum.Font.GothamBlack
     Execute.AutoButtonColor = false
-    Execute.Active = true
     Execute.ZIndex = 201
     Execute.Parent = OwnerPanel
-    local EC = Instance.new("UICorner"); EC.CornerRadius = UDim.new(0, 9); EC.Parent = Execute
-    Execute.MouseEnter:Connect(function() Tween(Execute, {BackgroundColor3 = Color3.fromRGB(230, 230, 240)}, EaseOutFast) end)
-    Execute.MouseLeave:Connect(function() Tween(Execute, {BackgroundColor3 = Colors.Accent}, EaseOutFast) end)
+    local EC = Instance.new("UICorner"); EC.CornerRadius = UDim.new(0, 10); EC.Parent = Execute
+    Execute.MouseEnter:Connect(function() Tween(Execute, {BackgroundColor3 = Colors.BlueHi}, EaseOutFast) end)
+    Execute.MouseLeave:Connect(function() Tween(Execute, {BackgroundColor3 = Colors.Blue}, EaseOutFast) end)
+
+    local RemoveTargetBox = Instance.new("TextBox")
+    RemoveTargetBox.Size = UDim2.new(1, -110, 0, 36)
+    RemoveTargetBox.Position = UDim2.new(0, 16, 0, 154)
+    RemoveTargetBox.BackgroundColor3 = Colors.Surface
+    RemoveTargetBox.BorderSizePixel = 0
+    RemoveTargetBox.PlaceholderText = "player to remove custom tag from"
+    RemoveTargetBox.PlaceholderColor3 = Colors.TextDim
+    RemoveTargetBox.Text = ""
+    RemoveTargetBox.TextColor3 = Colors.Text
+    RemoveTargetBox.TextSize = 12
+    RemoveTargetBox.Font = Enum.Font.GothamMedium
+    RemoveTargetBox.ClearTextOnFocus = false
+    RemoveTargetBox.ZIndex = 201
+    RemoveTargetBox.Parent = OwnerPanel
+    local RTC = Instance.new("UICorner"); RTC.CornerRadius = UDim.new(0, 10); RTC.Parent = RemoveTargetBox
+    local RTP = Instance.new("UIPadding"); RTP.PaddingLeft = UDim.new(0, 12); RTP.Parent = RemoveTargetBox
+
+    local RemoveTagBtn = Instance.new("TextButton")
+    RemoveTagBtn.Size = UDim2.new(0, 86, 0, 36)
+    RemoveTagBtn.Position = UDim2.new(1, -102, 0, 154)
+    RemoveTagBtn.BackgroundColor3 = Colors.Surface
+    RemoveTagBtn.BackgroundTransparency = 0.15
+    RemoveTagBtn.BorderSizePixel = 0
+    RemoveTagBtn.Text = "REMOVE"
+    RemoveTagBtn.TextColor3 = Colors.Danger
+    RemoveTagBtn.TextSize = 11
+    RemoveTagBtn.Font = Enum.Font.GothamBold
+    RemoveTagBtn.AutoButtonColor = false
+    RemoveTagBtn.ZIndex = 201
+    RemoveTagBtn.Parent = OwnerPanel
+    local RTBC = Instance.new("UICorner"); RTBC.CornerRadius = UDim.new(0, 10); RTBC.Parent = RemoveTagBtn
+    local RTBS = Instance.new("UIStroke"); RTBS.Color = Colors.Danger; RTBS.Transparency = 0.5; RTBS.Parent = RemoveTagBtn
+    RemoveTagBtn.MouseButton1Click:Connect(function()
+        local pname = (RemoveTargetBox.Text or ""):gsub("^%s+", ""):gsub("%s+$", "")
+        if pname == "" then Notify("Enter a player name", "Left"); return end
+        local target = Players:FindFirstChild(pname)
+        if not target then Notify("Player not found: " .. pname, "Left"); return end
+        CustomTags[target.UserId] = nil
+        RemoveTag(target, CUSTOM_TAG)
+        if CommandRemote then
+            pcall(function() CommandRemote:FireServer(":untag " .. pname) end)
+        end
+        Notify("Custom tag removed from " .. pname, "Left")
+        RemoveTargetBox.Text = ""
+    end)
 
     local Help = Instance.new("TextLabel")
-    Help.Size = UDim2.new(1, -32, 0, 310)
-    Help.Position = UDim2.new(0, 16, 0, 148)
+    Help.Size = UDim2.new(1, -32, 0, 260)
+    Help.Position = UDim2.new(0, 16, 0, 202)
     Help.BackgroundTransparency = 1
     Help.Text =
-        "Client-sided owner commands:\n\n" ..
-        "annc Msg            →  top banner for everyone\n" ..
-        "tag Player Tag      →  set custom tag on a script user\n" ..
-        "untag Player        →  remove custom tag\n" ..
-        "selftag Text        →  set your own gold tag (owner/co)\n\n" ..
-        "Self tags sync to every client — the other owner/co\n" ..
-        "and all script users see the tag on your head.\n\n" ..
+        "commands:\n\n" ..
+        "annc Msg        →  banner to everyone\n" ..
+        "tag Player Tag  →  custom tag on a member\n" ..
+        "untag Player    →  remove custom tag\n" ..
+        "selftag Text    →  your own ice tag\n\n" ..
+        "Remove tag field: type name, click REMOVE.\n" ..
         "Press Enter or EXECUTE to send."
     Help.TextColor3 = Colors.TextDim
     Help.TextSize = 11
@@ -1425,8 +1654,14 @@ if CanUseSecret then
     Help.ZIndex = 201
     Help.Parent = OwnerPanel
 
-    OwnerPanelButton.MouseButton1Click:Connect(function() Main.Visible = false; OwnerPanel.Visible = true end)
-    SC.MouseButton1Click:Connect(function() OwnerPanel.Visible = false; Main.Visible = true end)
+    OwnerPanelBtn.MouseButton1Click:Connect(function()
+        Main.Visible = false
+        OwnerPanel.Visible = true
+    end)
+    SC.MouseButton1Click:Connect(function()
+        OwnerPanel.Visible = false
+        Main.Visible = true
+    end)
 
     local function ExecuteCommand()
         local rawCmd = tostring(CommandBox.Text or "")
@@ -1458,7 +1693,7 @@ if CanUseSecret then
             local txt = rest:gsub("^%s+", ""):gsub("%s+$", "")
             OwnerSelfTags[Player.UserId] = (txt ~= "") and txt or nil
             MakeSelfTag(Player, OwnerSelfTags[Player.UserId])
-            Notify(txt ~= "" and "🏷️ Self tag applied" or "🏷️ Self tag removed", "Left")
+            Notify(txt ~= "" and "Self tag applied" or "Self tag removed", "Left")
             CommandBox.Text = ""; return
         end
         if fw == "tag" or fw == "untag" then
@@ -1471,15 +1706,15 @@ if CanUseSecret then
                 if tagText == "" then Notify("USAGE: tag PlayerName CustomTag", "Left"); CommandBox.Text = ""; return end
                 CustomTags[target.UserId] = tagText
                 MakeCustomTag(target, tagText)
-                Notify("🏷️ Custom tag set on " .. target.Name, "Left")
+                Notify("Custom tag set on " .. target.Name, "Left")
             else
                 CustomTags[target.UserId] = nil
                 RemoveTag(target, CUSTOM_TAG)
-                Notify("🏷️ Custom tag removed", "Left")
+                Notify("Custom tag removed", "Left")
             end
             CommandBox.Text = ""; return
         end
-        Notify("🕸️ Sent: " .. fw, "Left")
+        Notify("Sent: " .. fw, "Left")
         CommandBox.Text = ""
     end
 
@@ -1488,36 +1723,21 @@ if CanUseSecret then
         if enter then ExecuteCommand() end
     end)
 
-    local function MakeDraggableOP(o)
-        local dragging, ds, sp
-        o.InputBegan:Connect(function(i)
-            if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
-                dragging = true; ds = i.Position; sp = o.Position
-                i.Changed:Connect(function() if i.UserInputState == Enum.UserInputState.End then dragging = false end end)
-            end
-        end)
-        UserInputService.InputChanged:Connect(function(i)
-            if not dragging then return end
-            if i.UserInputType ~= Enum.UserInputType.MouseMovement and i.UserInputType ~= Enum.UserInputType.Touch then return end
-            local d = i.Position - ds
-            o.Position = UDim2.new(sp.X.Scale, sp.X.Offset + d.X, sp.Y.Scale, sp.Y.Offset + d.Y)
-        end)
-    end
-    MakeDraggableOP(OwnerPanel)
+    MakeDraggable(OwnerPanel)
 end
 
 --// UPDATE TAGS
 local function UpdateTags()
     for _, Target in ipairs(Players:GetPlayers()) do
         if Target.Name == OWNER_USERNAME then
-            MakeTag(Target, OWNER_TAG, "👑 OWNER", Color3.fromRGB(255, 255, 0), 23)
+            MakeTag(Target, OWNER_TAG, "OWNER", Colors.BlueHi, 24)
             RemoveTag(Target, CO_OWNER_TAG); RemoveTag(Target, USER_TAG)
         elseif Target.Name == CO_OWNER_USERNAME then
-            MakeTag(Target, CO_OWNER_TAG, "👑 CO OWNER", Color3.fromRGB(255, 255, 0), 21)
+            MakeTag(Target, CO_OWNER_TAG, "CO OWNER", Colors.Ice, 22)
             RemoveTag(Target, OWNER_TAG); RemoveTag(Target, USER_TAG)
         elseif RegisteredPlayers[Target.UserId] or Target == Player then
             if Target.Character and Target.Character:FindFirstChild("Head") then
-                MakeTag(Target, USER_TAG, "🕸️  SCRIPT USER  🕸️", Color3.fromRGB(255, 255, 255), 22)
+                MakeTag(Target, USER_TAG, "◆ SCRIPT USER ◆", Color3.fromRGB(255, 255, 255), 22)
             end
             RemoveTag(Target, OWNER_TAG); RemoveTag(Target, CO_OWNER_TAG)
         else
@@ -1526,6 +1746,7 @@ local function UpdateTags()
     end
     UpdateCustomTags()
     ApplyLocalNametagVisibility(Player)
+    rebuildSidebar()
 end
 
 local function SetupPlayer(Target)
@@ -1565,7 +1786,7 @@ task.spawn(function()
             if typeof(Data.UserId) == "number" then
                 RegisteredPlayers[Data.UserId] = true
                 UpdateTags()
-                if Data.UserId ~= Player.UserId then Notify("🕸️ Script user joined", "Right") end
+                if Data.UserId ~= Player.UserId then Notify("Member joined", "Right") end
             end
         elseif Action == "PlayerUnregistered" and typeof(Data) == "table" then
             if typeof(Data.UserId) == "number" then
@@ -1605,7 +1826,7 @@ task.spawn(function()
             if Target then
                 CustomTags[TargetUserId] = tostring(Data)
                 MakeCustomTag(Target, tostring(Data))
-                Notify("🏷️ Custom tag set", "Left")
+                Notify("Custom tag set", "Left")
             end
             return
         end
@@ -1613,7 +1834,7 @@ task.spawn(function()
             CustomTags[TargetUserId] = nil
             local Target = Players:GetPlayerByUserId(TargetUserId)
             if Target then RemoveTag(Target, CUSTOM_TAG) end
-            Notify("🏷️ Custom tag removed", "Left")
+            Notify("Custom tag removed", "Left")
             return
         end
     end)
@@ -1633,7 +1854,7 @@ local function StartNameColor()
             SendColor(NameColorSource[ColorIndex])
             ColorIndex = ColorIndex % #NameColorSource + 1
             RequestCount += 1
-            Footer.Text = "Requests: " .. RequestCount
+            Footer.Text = "requests: " .. RequestCount
             if DELAY > 0 then task.wait(DELAY) else task.wait() end
         end
     end)
@@ -1658,11 +1879,31 @@ task.spawn(function()
     FastLvlHiderEvent = ReplicatedStorage:WaitForChild(FAST_LVL_HIDER_REMOTE_NAME, 10)
 end)
 
-FastLvlHiderButton.MouseButton1Click:Connect(function()
+--// CLICKABLE ACTIONS
+NameColorBtn.MouseButton1Click:Connect(function()
+    if FontChangerEnabled then Notify("CAN'T USE BOTH AT SAME TIME", "Left"); return end
+    NameColorEnabled = not NameColorEnabled
+    NameColorLabel.Text = NameColorEnabled and "Name Color  ●  running" or "Name Color"
+    if NameColorEnabled then
+        RequestCount = 0; Footer.Text = "requests: 0"
+        StartNameColor()
+    else
+        RequestCount = 0; Footer.Text = "requests: 0"
+    end
+end)
+
+FontBtn.MouseButton1Click:Connect(function()
+    if NameColorEnabled then Notify("CAN'T USE BOTH AT SAME TIME", "Left"); return end
+    FontChangerEnabled = not FontChangerEnabled
+    FontLabel.Text = FontChangerEnabled and "Font Changer  ●  running" or "Font Changer"
+    if FontChangerEnabled then StartFontChanger() end
+end)
+
+FastLvlHiderBtn.MouseButton1Click:Connect(function()
     FastLvlHiderEnabled = not FastLvlHiderEnabled
-    SetToggleVisual(FastLvlHiderButton, FastLvlHiderEnabled)
+    local lbl = FastLvlHiderBtn:FindFirstChild("Label")
+    if lbl then lbl.Text = FastLvlHiderEnabled and "Fast Lvl Hider  ●  running" or "Fast Lvl Hider" end
     if FastLvlHiderEnabled then
-        FastLvlHiderButton.Text = "Fast Lvl Hider  •  ON"
         task.spawn(function()
             while FastLvlHiderEnabled do
                 if FastLvlHiderEvent then
@@ -1672,125 +1913,60 @@ FastLvlHiderButton.MouseButton1Click:Connect(function()
                 task.wait()
             end
         end)
-    else
-        FastLvlHiderButton.Text = "Fast Lvl Hider"
     end
 end)
 
-NameColorButton.MouseButton1Click:Connect(function()
-    if FontChangerEnabled then Notify("CAN'T USE BOTH AT SAME TIME", "Left"); return end
-    NameColorEnabled = not NameColorEnabled
-    SetToggleVisual(NameColorButton, NameColorEnabled)
-    if NameColorEnabled then
-        NameColorButton.Text = "Name Color  •  ON"
-        RequestCount = 0; Footer.Text = "Requests: 0"
-        StartNameColor()
-    else
-        NameColorButton.Text = "Name Color"
-        RequestCount = 0; Footer.Text = "Requests: 0"
-    end
-end)
-
-FontButton.MouseButton1Click:Connect(function()
-    if NameColorEnabled then Notify("CAN'T USE BOTH AT SAME TIME", "Left"); return end
-    FontChangerEnabled = not FontChangerEnabled
-    SetToggleVisual(FontButton, FontChangerEnabled)
-    if FontChangerEnabled then
-        FontButton.Text = "Font Changer  •  ON"
-        StartFontChanger()
-    else
-        FontButton.Text = "Font Changer"
-    end
-end)
-
-InvisibleNameButton.MouseButton1Click:Connect(function()
+InvisibleNameBtn.MouseButton1Click:Connect(function()
     if InvisibleNameClicks >= 6 then Notify("INVISIBLE NAME: 6 CLICKS USED", "Left"); return end
     if Event then
         pcall(function()
             Event:FireServer("upd", "y\n\n\n\n\n\n\n\n\n\n\n\n\n\n\ny\n\n\n\n\n\n\n\n\n\n\n\n\n\n\ny\n\n\n\n\n\n\n\n\n\n\n\n\n\n\ny")
         end)
         InvisibleNameClicks += 1
-        InvisibleNameButton.Text = "Invisible Name  [" .. InvisibleNameClicks .. "/6]"
-        if InvisibleNameClicks == 6 then SetToggleVisual(InvisibleNameButton, true) end
+        InvisibleNameLabel.Text = "Invisible Name  [" .. InvisibleNameClicks .. "/6]"
     end
 end)
 
-CoffeeButton.MouseButton1Click:Connect(function()
+CoffeeBtn.MouseButton1Click:Connect(function()
     if CoffeeClicked then Notify("YOU CAN ONLY CLICK ONE TIME", "Left"); return end
     local CoffeeEvent = ReplicatedStorage:FindFirstChild(COFFEE_REMOTE_NAME)
     if not CoffeeEvent then Notify("COFFEE REMOTE NOT FOUND", "Left"); return end
     pcall(function() CoffeeEvent:FireServer(2, "Coffee") end)
     CoffeeClicked = true
-    SetToggleVisual(CoffeeButton, true)
-    CoffeeButton.Text = "☕  Coffee Claimed"
+    CoffeeLabel.Text = "Coffee Claimed"
 end)
 
-DiscordButton.MouseButton1Click:Connect(function()
+DiscordBtn.MouseButton1Click:Connect(function()
     if typeof(setclipboard) ~= "function" then return end
     pcall(function() setclipboard(DISCORD_LINK) end)
-    DiscordButton.Text = "✓  Copied to Clipboard"
-    SetToggleVisual(DiscordButton, true)
+    DiscordLabel.Text = "Copied to Clipboard"
     task.delay(2, function()
-        if DiscordButton.Parent then
-            DiscordButton.Text = "☁  Join Discord"
-            SetToggleVisual(DiscordButton, false)
-        end
+        if DiscordBtn.Parent then DiscordLabel.Text = "Join Discord" end
     end)
 end)
 
-if HideNametagButton then
-    HideNametagButton.MouseButton1Click:Connect(function()
+if HideNametagBtn then
+    HideNametagBtn.MouseButton1Click:Connect(function()
         HideSelfNametag = not HideSelfNametag
-        if HideSelfNametag then HideNametagButton.Text = "🕸️  Show Your Nametag"
-        else HideNametagButton.Text = "🕸️  Hide Your Nametag" end
-        SetToggleVisual(HideNametagButton, HideSelfNametag)
+        HideNametagLabel.Text = HideSelfNametag and "Show Your Nametag" or "Hide Your Nametag"
         ApplyLocalNametagVisibility(Player)
         Notify(HideSelfNametag
-            and "🕸️ Your nametag is hidden on your screen only"
-            or  "🕸️ Your nametag is visible again", "Left")
+            and "Your nametag is hidden on your screen only"
+            or  "Your nametag is visible again", "Left")
     end)
 end
-
-local function MakeDraggable(Object)
-    local Dragging = false
-    local DragStart, StartPosition
-    Object.InputBegan:Connect(function(Input)
-        if Input.UserInputType == Enum.UserInputType.MouseButton1
-            or Input.UserInputType == Enum.UserInputType.Touch then
-            Dragging = true
-            DragStart = Input.Position
-            StartPosition = Object.Position
-            Input.Changed:Connect(function()
-                if Input.UserInputState == Enum.UserInputState.End then Dragging = false end
-            end)
-        end
-    end)
-    UserInputService.InputChanged:Connect(function(Input)
-        if not Dragging then return end
-        if Input.UserInputType ~= Enum.UserInputType.MouseMovement
-            and Input.UserInputType ~= Enum.UserInputType.Touch then return end
-        local Delta = Input.Position - DragStart
-        Object.Position = UDim2.new(
-            StartPosition.X.Scale, StartPosition.X.Offset + Delta.X,
-            StartPosition.Y.Scale, StartPosition.Y.Offset + Delta.Y
-        )
-    end)
-end
-
-MakeDraggable(Main)
-MakeDraggable(OpenButton)
 
 Players.PlayerAdded:Connect(function(Target)
     SetupPlayer(Target)
-    if Target.Name == OWNER_USERNAME then Notify("👑 Owner of script joined the server", "Left")
-    elseif Target.Name == CO_OWNER_USERNAME then Notify("👑 Co Owner has joined the server", "Right") end
+    if Target.Name == OWNER_USERNAME then Notify("Owner joined the server", "Left")
+    elseif Target.Name == CO_OWNER_USERNAME then Notify("Co Owner joined the server", "Right") end
     task.wait(0.5)
     UpdateTags()
 end)
 
 Players.PlayerRemoving:Connect(function(Target)
-    if Target.Name == OWNER_USERNAME then Notify("👑 Owner of the script has left the server", "Left")
-    elseif Target.Name == CO_OWNER_USERNAME then Notify("👑 Co Owner has left the server", "Right") end
+    if Target.Name == OWNER_USERNAME then Notify("Owner left the server", "Left")
+    elseif Target.Name == CO_OWNER_USERNAME then Notify("Co Owner left the server", "Right") end
     RegisteredPlayers[Target.UserId] = nil
     CustomTags[Target.UserId] = nil
     OwnerSelfTags[Target.UserId] = nil
@@ -1800,9 +1976,20 @@ end)
 task.defer(function()
     task.wait(0.1)
     UpdateTags()
-    if IsOwner then Notify("👑 Owner of script joined the server", "Left")
-    elseif IsCoOwner then Notify("👑 Co Owner joined the server", "Right") end
+    if IsOwner then Notify("Owner joined the server", "Left")
+    elseif IsCoOwner then Notify("Co Owner joined the server", "Right") end
 end)
 
 Main.Visible = true
 OpenButton.Visible = false
+
+while progress < 1 do task.wait() end
+local lift = TweenService:Create(LoadingScreen, FastFade, {BackgroundTransparency = 1})
+local titleFade = TweenService:Create(LoadingTitle, FastFade, {TextTransparency = 1})
+local subFade = TweenService:Create(LoadingSub, FastFade, {TextTransparency = 1})
+local footerFade = TweenService:Create(LoadingFooter, FastFade, {TextTransparency = 1})
+local glowFade = TweenService:Create(LoadingTitleGlow, FastFade, {Transparency = 1})
+lift:Play(); titleFade:Play(); subFade:Play(); footerFade:Play(); glowFade:Play()
+lift.Completed:Wait()
+if progressConn then progressConn:Disconnect() end
+LoadingScreen:Destroy()

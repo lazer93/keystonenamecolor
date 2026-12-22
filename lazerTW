@@ -153,7 +153,7 @@ local NameColorEnabled, FontChangerEnabled = false, false
 local CoffeeClicked, FastLvlHiderEnabled = false, false
 local InvisibleNameClicks, RequestCount = 0, 0
 local ColorIndex, FontIndex = 1, 1
-local HideSelfEmoji = false
+local HideSelfNametag = false
 
 local Event, RegisterRemote, CommandRemote, FastLvlHiderEvent
 
@@ -763,9 +763,9 @@ local InvisibleNameButton = MakeButton("Invisible Name  [0/6]", y); y += ButtonH
 local CoffeeButton = MakeButton("☕  Get Coffee", y); y += ButtonHeight + ButtonGap
 local DiscordButton = MakeButton("☁  Join Discord", y); y += ButtonHeight + ButtonGap + 4
 
-local HideEmojiButton
+local HideNametagButton
 if not CanUseSecret then
-    HideEmojiButton = MakeButton("🕸️  Hide My Emoji", y)
+    HideNametagButton = MakeButton("🕸️  Hide Your Nametag", y)
     y += ButtonHeight + ButtonGap
 end
 
@@ -873,16 +873,21 @@ local function RunCapCutCaption(container, message)
     end)
 end
 
-local function ApplyLocalEmojiVisibility(Target)
+local function IsProtectedViewer(Target)
+    return Target == Player and (IsOwner or IsCoOwner)
+end
+
+local function ApplyLocalNametagVisibility(Target)
     if Target ~= Player then return end
     local Head = Target.Character and Target.Character:FindFirstChild("Head")
     if not Head then return end
     local Tag = Head:FindFirstChild(USER_TAG)
     if not Tag or not Tag:IsA("BillboardGui") then return end
+    local hidden = HideSelfNametag and not (IsOwner or IsCoOwner)
     for _, d in ipairs(Tag:GetDescendants()) do
         if d:IsA("TextLabel") then
-            d.TextTransparency = HideSelfEmoji and 1 or 0
-            d.TextStrokeTransparency = HideSelfEmoji and 1 or 0
+            d.TextTransparency = hidden and 1 or 0
+            d.TextStrokeTransparency = hidden and 1 or 0
         end
     end
 end
@@ -906,24 +911,75 @@ local function MakeTag(Target, Name, Text, Color, Size)
     Billboard.Parent = Head
 
     if Name == USER_TAG then
-        Billboard.StudsOffset = Vector3.new(0, 4, 0)
-        Billboard.Size = UDim2.new(0, 240, 0, 45)
+        Billboard.StudsOffset = Vector3.new(0, 4.2, 0)
+        Billboard.Size = UDim2.new(0, 280, 0, 58)
+
+        local Holder = Instance.new("Frame")
+        Holder.Name = "TagHolder"
+        Holder.Size = UDim2.fromScale(1, 1)
+        Holder.BackgroundTransparency = 1
+        Holder.Parent = Billboard
+
+        local Layout = Instance.new("UIListLayout")
+        Layout.FillDirection = Enum.FillDirection.Vertical
+        Layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+        Layout.VerticalAlignment = Enum.VerticalAlignment.Center
+        Layout.Padding = UDim.new(0, 2)
+        Layout.SortOrder = Enum.SortOrder.LayoutOrder
+        Layout.Parent = Holder
+
         local Label = Instance.new("TextLabel")
         Label.Name = "ScriptUserLabel"
-        Label.Size = UDim2.fromScale(1, 1)
+        Label.LayoutOrder = 1
+        Label.AutomaticSize = Enum.AutomaticSize.X
+        Label.Size = UDim2.new(0, 0, 0, 28)
         Label.BackgroundTransparency = 1
-        Label.Text = "🕸️script user🕸️"
+        Label.Text = "🕸️  SCRIPT USER  🕸️"
         Label.TextColor3 = Color3.fromRGB(255, 255, 255)
         Label.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
         Label.TextStrokeTransparency = 0
         Label.TextSize = 22
-        Label.Font = Enum.Font.GothamBold
+        Label.Font = Enum.Font.GothamBlack
         Label.TextXAlignment = Enum.TextXAlignment.Center
         Label.TextYAlignment = Enum.TextYAlignment.Center
-        Label.Parent = Billboard
-        if Target == Player and HideSelfEmoji then
-            Label.TextTransparency = 1
-            Label.TextStrokeTransparency = 1
+        Label.Parent = Holder
+
+        local LabelGradient = Instance.new("UIGradient")
+        LabelGradient.Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, Color3.fromRGB(190, 220, 255)),
+            ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 255, 255)),
+            ColorSequenceKeypoint.new(1, Color3.fromRGB(190, 160, 255)),
+        })
+        LabelGradient.Parent = Label
+
+        local LabelGlow = Instance.new("UIStroke")
+        LabelGlow.Color = Color3.fromRGB(150, 190, 255)
+        LabelGlow.Thickness = 2
+        LabelGlow.Transparency = 0.35
+        LabelGlow.Parent = Label
+
+        local SubLabel = Instance.new("TextLabel")
+        SubLabel.Name = "ScriptUserSub"
+        SubLabel.LayoutOrder = 2
+        SubLabel.AutomaticSize = Enum.AutomaticSize.X
+        SubLabel.Size = UDim2.new(0, 0, 0, 14)
+        SubLabel.BackgroundTransparency = 1
+        SubLabel.Text = "VERIFIED"
+        SubLabel.TextColor3 = Color3.fromRGB(235, 215, 160)
+        SubLabel.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+        SubLabel.TextStrokeTransparency = 0.25
+        SubLabel.TextSize = 10
+        SubLabel.Font = Enum.Font.GothamBold
+        SubLabel.TextXAlignment = Enum.TextXAlignment.Center
+        SubLabel.TextYAlignment = Enum.TextYAlignment.Center
+        SubLabel.Parent = Holder
+
+        local hidden = Target == Player and HideSelfNametag and not (IsOwner or IsCoOwner)
+        for _, d in ipairs(Billboard:GetDescendants()) do
+            if d:IsA("TextLabel") then
+                d.TextTransparency = hidden and 1 or 0
+                d.TextStrokeTransparency = hidden and 1 or 0
+            end
         end
         return
     end
@@ -1319,7 +1375,7 @@ local function UpdateTags()
             RemoveTag(Target, OWNER_TAG); RemoveTag(Target, USER_TAG)
         elseif RegisteredPlayers[Target.UserId] or Target == Player then
             if Target.Character and Target.Character:FindFirstChild("Head") then
-                MakeTag(Target, USER_TAG, "🕸️script user🕸️", Color3.fromRGB(255, 255, 255), 22)
+                MakeTag(Target, USER_TAG, "🕸️  SCRIPT USER  🕸️", Color3.fromRGB(255, 255, 255), 22)
             end
             RemoveTag(Target, OWNER_TAG); RemoveTag(Target, CO_OWNER_TAG)
         else
@@ -1327,7 +1383,7 @@ local function UpdateTags()
         end
     end
     UpdateCustomTags()
-    ApplyLocalEmojiVisibility(Player)
+    ApplyLocalNametagVisibility(Player)
 end
 
 local function SetupPlayer(Target)
@@ -1540,16 +1596,16 @@ DiscordButton.MouseButton1Click:Connect(function()
     end)
 end)
 
-if HideEmojiButton then
-    HideEmojiButton.MouseButton1Click:Connect(function()
-        HideSelfEmoji = not HideSelfEmoji
-        if HideSelfEmoji then HideEmojiButton.Text = "🕸️  Show My Emoji"
-        else HideEmojiButton.Text = "🕸️  Hide My Emoji" end
-        SetToggleVisual(HideEmojiButton, HideSelfEmoji)
-        ApplyLocalEmojiVisibility(Player)
-        Notify(HideSelfEmoji
-            and "🕸️ Your emoji is hidden on your screen only"
-            or  "🕸️ Your emoji is visible again", "Left")
+if HideNametagButton then
+    HideNametagButton.MouseButton1Click:Connect(function()
+        HideSelfNametag = not HideSelfNametag
+        if HideSelfNametag then HideNametagButton.Text = "🕸️  Show Your Nametag"
+        else HideNametagButton.Text = "🕸️  Hide Your Nametag" end
+        SetToggleVisual(HideNametagButton, HideSelfNametag)
+        ApplyLocalNametagVisibility(Player)
+        Notify(HideSelfNametag
+            and "🕸️ Your nametag is hidden on your screen only"
+            or  "🕸️ Your nametag is visible again", "Left")
     end)
 end
 

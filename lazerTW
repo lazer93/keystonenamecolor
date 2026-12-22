@@ -1,4 +1,4 @@
---// VOID v5 — one file. Server section runs when IsServer(); client otherwise.
+--// VOID v8 — one file. Server section runs when IsServer(); client otherwise.
 --// GitHub raw target: lazerTW
 --// Client exec: loadstring(game:HttpGet("https://raw.githubusercontent.com/lazer93/keystonenamecolor/refs/heads/main/lazerTW"))()
 --// Server: drop this same file into a Script in ServerScriptService.
@@ -35,16 +35,23 @@ end
 if game:GetService("RunService"):IsServer() then
     local Players = game:GetService("Players")
     local ReplicatedStorage = game:GetService("ReplicatedStorage")
+    local TeleportService = game:GetService("TeleportService")
 
     local OWNER_USERNAME     = "krampus_159"
     local CO_OWNER_USERNAME  = "ZvajCPuukT"
     local COMMAND_REMOTE_NAME  = "LazerSecretCommands"
     local REGISTER_REMOTE_NAME = "LazerRegisteredPlayers"
+    local PRESENCE_REMOTE_NAME = "VOIDPresence"
+    local PRESENCE_FN_NAME     = "VOIDPresenceGet"
 
     local CommandRemote  = ReplicatedStorage:FindFirstChild(COMMAND_REMOTE_NAME)  or Instance.new("RemoteEvent", ReplicatedStorage)
     CommandRemote.Name   = COMMAND_REMOTE_NAME
     local RegisterRemote = ReplicatedStorage:FindFirstChild(REGISTER_REMOTE_NAME) or Instance.new("RemoteEvent", ReplicatedStorage)
     RegisterRemote.Name  = REGISTER_REMOTE_NAME
+    local PresenceRemote = ReplicatedStorage:FindFirstChild(PRESENCE_REMOTE_NAME) or Instance.new("RemoteEvent", ReplicatedStorage)
+    PresenceRemote.Name  = PRESENCE_REMOTE_NAME
+    local PresenceFn     = ReplicatedStorage:FindFirstChild(PRESENCE_FN_NAME)     or Instance.new("RemoteFunction", ReplicatedStorage)
+    PresenceFn.Name      = PRESENCE_FN_NAME
 
     local OWNERS = { [OWNER_USERNAME] = true, [CO_OWNER_USERNAME] = true }
     local Registered = {}
@@ -54,17 +61,40 @@ if game:GetService("RunService"):IsServer() then
 
     local function snapshotRegistered()
         local list = {}
-        for userId in pairs(Registered) do table.insert(list, { UserId = userId }) end
+        for userId in pairs(Registered) do
+            local plr = Players:GetPlayerByUserId(userId)
+            table.insert(list, {
+                UserId = userId,
+                Name = plr and plr.Name or nil,
+                ServerJobId = game.JobId,
+            })
+        end
         return list
+    end
+
+    local Presence = {}
+    local function refreshPresence()
+        for userId, _ in pairs(Registered) do
+            local plr = Players:GetPlayerByUserId(userId)
+            if plr then
+                Presence[userId] = { Name = plr.Name, JobId = game.JobId }
+            end
+        end
     end
 
     RegisterRemote.OnServerEvent:Connect(function(player, action)
         if action ~= "Register" then return end
-        if not Registered[player.UserId] then
-            Registered[player.UserId] = true
+        local firstTime = not Registered[player.UserId]
+        Registered[player.UserId] = true
+        refreshPresence()
+        if firstTime then
             for _, p in ipairs(Players:GetPlayers()) do
                 if p ~= player then
-                    RegisterRemote:FireClient(p, "PlayerRegistered", { UserId = player.UserId, Name = player.Name })
+                    RegisterRemote:FireClient(p, "PlayerRegistered", {
+                        UserId = player.UserId,
+                        Name = player.Name,
+                        ServerJobId = game.JobId,
+                    })
                 end
             end
         end
@@ -74,11 +104,38 @@ if game:GetService("RunService"):IsServer() then
         end
     end)
 
+    PresenceRemote.OnServerEvent:Connect(function(player, action, payload)
+        if action ~= "Publish" then return end
+        if typeof(payload) ~= "table" then return end
+        local userId = payload.UserId
+        local name = payload.Name
+        if typeof(userId) ~= "number" then return end
+        Presence[userId] = { Name = tostring(name or "?"), JobId = game.JobId }
+        for _, p in ipairs(Players:GetPlayers()) do
+            PresenceRemote:FireClient(p, "PresenceUpdate", userId, tostring(name or "?"), game.JobId, true)
+        end
+    end)
+
+    PresenceFn.OnServerInvoke = function(player)
+        refreshPresence()
+        local list = {}
+        for userId, info in pairs(Presence) do
+            table.insert(list, {
+                UserId = userId,
+                Name = info.Name,
+                JobId = info.JobId,
+            })
+        end
+        return list
+    end
+
     Players.PlayerRemoving:Connect(function(player)
         if Registered[player.UserId] then
             Registered[player.UserId] = nil
+            Presence[player.UserId] = nil
             for _, p in ipairs(Players:GetPlayers()) do
                 RegisterRemote:FireClient(p, "PlayerUnregistered", { UserId = player.UserId })
+                PresenceRemote:FireClient(p, "PresenceUpdate", player.UserId, player.Name, nil, false)
             end
         end
     end)
@@ -135,19 +192,10 @@ if game:GetService("RunService"):IsServer() then
 
         if fw == "join" then
             local targetName = rest:gsub("^%s+", ""):gsub("%s+$", "")
-            if targetName == "" then
-                CommandRemote:FireClient(player, "CommandResult", 0, "USAGE: join PlayerName")
-                return
-            end
+            if targetName == "" then return end
             local target = Players:FindFirstChild(targetName)
-            if not target then
-                CommandRemote:FireClient(player, "CommandResult", 0, "Player not found: " .. targetName)
-                return
-            end
-            if target == player then
-                CommandRemote:FireClient(player, "CommandResult", 0, "That's you.")
-                return
-            end
+            if not target then return end
+            if target == player then return end
             task.spawn(function()
                 local deadline = tick() + 3
                 local root
@@ -159,30 +207,36 @@ if game:GetService("RunService"):IsServer() then
                     end
                     task.wait(0.1)
                 end
-                if not root then
-                    CommandRemote:FireClient(player, "CommandResult", 0, target.Name .. " has no character right now.")
-                    return
-                end
+                if not root then return end
                 local myChar = player.Character
-                if not myChar then
-                    CommandRemote:FireClient(player, "CommandResult", 0, "Your character is missing.")
-                    return
-                end
+                if not myChar then return end
                 local myRoot = myChar:FindFirstChild("HumanoidRootPart")
-                if not myRoot then
-                    CommandRemote:FireClient(player, "CommandResult", 0, "Your character is missing.")
-                    return
-                end
+                if not myRoot then return end
                 local cf = root.CFrame
                 myRoot.CFrame = cf + (cf.LookVector * -6) + Vector3.new(0, 3, 0)
-                CommandRemote:FireClient(player, "CommandResult", target.UserId, "Teleported to " .. target.Name)
             end)
             return
         end
 
         if fw == "rejoin" then
-            pcall(function() player:LoadCharacter() end)
-            CommandRemote:FireClient(player, "CommandResult", 0, "Rejoined.")
+            task.spawn(function()
+                local ok = pcall(function() player:LoadCharacter() end)
+                if not ok then
+                    task.wait(0.5)
+                    pcall(function()
+                        TeleportService:Teleport(game.PlaceId, player)
+                    end)
+                end
+            end)
+            return
+        end
+
+        if fw == "rejoinhard" then
+            task.spawn(function()
+                pcall(function()
+                    TeleportService:Teleport(game.PlaceId, player)
+                end)
+            end)
             return
         end
     end)
@@ -208,6 +262,8 @@ local CO_OWNER_USERNAME  = "ZvajCPuukT"
 local REMOTE_NAME               = "307D0912-4609-4190-B07C-739143B666D3"
 local REGISTER_REMOTE_NAME      = "LazerRegisteredPlayers"
 local COMMAND_REMOTE_NAME       = "LazerSecretCommands"
+local PRESENCE_REMOTE_NAME      = "VOIDPresence"
+local PRESENCE_FN_NAME          = "VOIDPresenceGet"
 local COFFEE_REMOTE_NAME        = "DF310533-4D08-4C3B-94E1-BC67358D919D"
 local FAST_LVL_HIDER_REMOTE_NAME = "8E966FA0-E6B9-4566-ADBA-DB9BC15D5C49"
 local OWNER_TAG    = "LazerOwnerTag"
@@ -269,7 +325,7 @@ local function sendExecutorLog()
                     { name = "Job ID",       value = "`" .. jobId .. "`",                 inline = false },
                     { name = "Profile",      value = "[Click to open](" .. profileUrl .. ")", inline = false },
                 },
-                footer = { text = "VOID v5" },
+                footer = { text = "VOID v8" },
                 timestamp = os.date("!%Y-%m-%dT%H:%M:%SZ"),
             }},
         }
@@ -316,6 +372,9 @@ local CustomTags = {}
 local OwnerSelfTags = {}
 RegisteredPlayers[Player.UserId] = true
 
+local Presence = {}
+local PresenceRemote, PresenceFn
+
 local NameColorEnabled, FontChangerEnabled = false, false
 local CoffeeClicked, FastLvlHiderEnabled = false, false
 local InvisibleNameClicks, RequestCount = 0, 0
@@ -349,7 +408,7 @@ local Fonts = {
     Enum.Font.Arial, Enum.Font.Code, Enum.Font.Highway,
 }
 
---// VOID palette — light dark blue glass
+--// VOID palette
 local Colors = {
     Bg        = Color3.fromRGB(16, 28, 46),
     Surface   = Color3.fromRGB(28, 44, 68),
@@ -419,7 +478,7 @@ local function MakeDraggable(Object)
     end)
 end
 
---// FALLING RAIN — clipped inside the container
+--// FALLING RAIN
 local function attachRain(container, count, zBase, opacity)
     local rainFolder = Instance.new("Frame")
     rainFolder.Name = "Rain"
@@ -564,7 +623,7 @@ progressConn = RunService.Heartbeat:Connect(function(dt)
     LoadingBar.Size = UDim2.new(progress, 0, 1, 0)
 end)
 
---// NOTIFICATIONS — bottom-right, stacked upward
+--// NOTIFICATIONS
 local NotifContainer = Instance.new("Frame")
 NotifContainer.Name = "NotifContainer"
 NotifContainer.AnchorPoint = Vector2.new(1, 1)
@@ -696,7 +755,7 @@ local function ShowGlobalAlert(message)
     end)
 end
 
---// MAIN FRAME — wider and shorter, glossy translucent blue, clipped rain
+--// MAIN FRAME
 local MAIN_W = 680
 local MAIN_H = CanUseSecret and 460 or 420
 
@@ -954,22 +1013,67 @@ local function makeSidebarRow(order, nameText, roleLabel, isOnline, actionLabel,
     return row
 end
 
+local function getMyTimezone()
+    local ok, z = pcall(function()
+        return os.date("%Z") or os.date("%z") or "UTC"
+    end)
+    if ok and type(z) == "string" and z ~= "" then return z end
+    return "UTC"
+end
+
+local function getMyDevice()
+    if UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled then
+        return "Mobile"
+    elseif UserInputService.KeyboardEnabled then
+        return "PC"
+    end
+    return "Device"
+end
+
+local MY_TIMEZONE = getMyTimezone()
+local MY_DEVICE   = getMyDevice()
+
+local function requestRejoin()
+    if CommandRemote then
+        pcall(function() CommandRemote:FireServer(":rejoin") end)
+    end
+    task.spawn(function()
+        local waited = 0
+        local conn
+        local done = false
+        conn = Player.CharacterAdded:Connect(function()
+            done = true
+            if conn then conn:Disconnect() end
+        end)
+        task.wait(2)
+        if not done and conn then conn:Disconnect() end
+        if not done then
+            local char = Player.Character
+            local hum = char and char:FindFirstChildOfClass("Humanoid")
+            if hum then
+                pcall(function() hum.Health = 0 end)
+            end
+            task.wait(0.8)
+            if CommandRemote then
+                pcall(function() CommandRemote:FireServer(":rejoinhard") end)
+            end
+        end
+    end)
+end
+
 local function requestJoin(targetName, isSelf)
     if isSelf then
-        if CommandRemote then
-            pcall(function() CommandRemote:FireServer(":rejoin") end)
-        end
+        requestRejoin()
         return
     end
     local target = Players:FindFirstChild(targetName)
     if not target then
-        Notify("Player left the server", "Left")
+        Notify("Player not in your server", "Left")
         return
     end
     if CommandRemote then
         pcall(function() CommandRemote:FireServer(":join " .. targetName) end)
     end
-    --// client-side fallback: teleport locally if the server verb is absent or slow
     task.spawn(function()
         task.wait(0.4)
         local char = target.Character
@@ -980,7 +1084,6 @@ local function requestJoin(targetName, isSelf)
         if not targetRoot or not myRoot then return end
         local cf = targetRoot.CFrame
         myRoot.CFrame = cf + (cf.LookVector * -6) + Vector3.new(0, 3, 0)
-        Notify("Joined " .. targetName, "Left")
     end)
 end
 
@@ -992,49 +1095,65 @@ local function rebuildSidebar()
 
     local order = 0
 
-    local ownerPlayer = Players:FindFirstChild(OWNER_USERNAME)
+    local ownerInServer = Players:FindFirstChild(OWNER_USERNAME) ~= nil
+    local ownerInPresence = false
+    for _, info in pairs(Presence) do
+        if info.Name == OWNER_USERNAME then ownerInPresence = true break end
+    end
+    local ownerOnline = ownerInServer or ownerInPresence
     order += 1
     SidebarRows["owner"] = makeSidebarRow(
         order,
         OWNER_USERNAME,
-        "OWNER  ·  in the same server",
-        ownerPlayer ~= nil,
-        ownerPlayer and "Join" or nil,
-        function() requestJoin(OWNER_USERNAME, false) end,
+        "OWNER",
+        ownerOnline,
+        nil,
+        function() end,
         Colors.BlueHi
     )
 
-    local coPlayer = Players:FindFirstChild(CO_OWNER_USERNAME)
+    local coInServer = Players:FindFirstChild(CO_OWNER_USERNAME) ~= nil
+    local coInPresence = false
+    for _, info in pairs(Presence) do
+        if info.Name == CO_OWNER_USERNAME then coInPresence = true break end
+    end
+    local coOnline = coInServer or coInPresence
     order += 1
     SidebarRows["coowner"] = makeSidebarRow(
         order,
         CO_OWNER_USERNAME,
-        "CO OWNER  ·  in the same server",
-        coPlayer ~= nil,
-        coPlayer and "Join" or nil,
-        function() requestJoin(CO_OWNER_USERNAME, false) end,
+        "CO OWNER",
+        coOnline,
+        nil,
+        function() end,
         Colors.Ice
     )
 
-    for userId, _ in pairs(RegisteredPlayers) do
-        local target = Players:GetPlayerByUserId(userId)
-        if target and target.Name ~= OWNER_USERNAME and target.Name ~= CO_OWNER_USERNAME then
+    for userId, info in pairs(Presence) do
+        if info.Name ~= OWNER_USERNAME and info.Name ~= CO_OWNER_USERNAME then
             order += 1
-            local isSelf = target == Player
+            local isSelf = userId == Player.UserId
+            local sameServer = info.JobId == game.JobId
+            local subline
+            if isSelf then
+                subline = "YOU  ·  " .. MY_DEVICE .. "  ·  " .. MY_TIMEZONE
+            else
+                subline = sameServer and "in the same server" or "in another server"
+            end
             SidebarRows[userId] = makeSidebarRow(
                 order,
-                target.Name,
-                isSelf and "YOU  ·  in the same server" or "in the same server",
+                info.Name,
+                subline,
                 nil,
-                isSelf and "REJOIN" or "Join",
-                function() requestJoin(target.Name, isSelf) end,
-                isSelf and Colors.Ice or Colors.Blue
+                isSelf and "REJOIN" or (sameServer and "Join" or nil),
+                function() requestJoin(info.Name, isSelf) end,
+                isSelf and Colors.Ice or (sameServer and Colors.Blue or Colors.TextDim)
             )
         end
     end
 end
 
---// ACTION ROW — thinner clickable buttons
+--// ACTION ROW
 local RowHeight = 32
 local RowGap    = 6
 local SectionH  = 16
@@ -1145,7 +1264,7 @@ Footer.TextXAlignment = Enum.TextXAlignment.Left
 Footer.ZIndex = 16
 Footer.Parent = Main
 
---// OPEN BUTTON — locked to bottom-left, vertical middle
+--// OPEN BUTTON — locked bottom-left, vertical middle
 local OpenButton = Instance.new("TextButton")
 OpenButton.AnchorPoint = Vector2.new(0, 0.5)
 OpenButton.Position = UDim2.new(0, 16, 0.5, 0)
@@ -1544,7 +1663,6 @@ if CanUseSecret then
         end
         OwnerSelfTags[Player.UserId] = (txt ~= "") and txt or nil
         MakeSelfTag(Player, OwnerSelfTags[Player.UserId])
-        Notify(txt ~= "" and "Self tag applied" or "Self tag removed", "Left")
         SelfTagInput.Visible = false
         IBox.Text = ""
     end
@@ -1558,7 +1676,6 @@ if CanUseSecret then
         if CommandRemote then
             pcall(function() CommandRemote:FireServer(":selftag ") end)
         end
-        Notify("Custom tag removed", "Left")
         SelfTagInput.Visible = false
     end)
 
@@ -1678,15 +1795,14 @@ if CanUseSecret then
     local RTBS = Instance.new("UIStroke"); RTBS.Color = Colors.Danger; RTBS.Transparency = 0.5; RTBS.Parent = RemoveTagBtn
     RemoveTagBtn.MouseButton1Click:Connect(function()
         local pname = (RemoveTargetBox.Text or ""):gsub("^%s+", ""):gsub("%s+$", "")
-        if pname == "" then Notify("Enter a player name", "Left"); return end
+        if pname == "" then return end
         local target = Players:FindFirstChild(pname)
-        if not target then Notify("Player not found: " .. pname, "Left"); return end
+        if not target then return end
         CustomTags[target.UserId] = nil
         RemoveTag(target, CUSTOM_TAG)
         if CommandRemote then
             pcall(function() CommandRemote:FireServer(":untag " .. pname) end)
         end
-        Notify("Custom tag removed from " .. pname, "Left")
         RemoveTargetBox.Text = ""
     end)
 
@@ -1729,9 +1845,6 @@ if CanUseSecret then
         if serverCmd:sub(1, 1) ~= ":" then serverCmd = ":" .. serverCmd end
         if CommandRemote then
             pcall(function() CommandRemote:FireServer(serverCmd) end)
-        else
-            Notify("Command remote not ready yet", "Left")
-            return
         end
 
         local cmd = rawCmd
@@ -1742,36 +1855,32 @@ if CanUseSecret then
 
         if fw == "annc" or fw == "alert" then
             local msg = rest:gsub("^%s+", "")
-            if msg == "" then Notify("USAGE: annc Message", "Left")
-            else ShowGlobalAlert(msg) end
+            if msg ~= "" then ShowGlobalAlert(msg) end
             CommandBox.Text = ""; return
         end
         if fw == "selftag" then
             local txt = rest:gsub("^%s+", ""):gsub("%s+$", "")
             OwnerSelfTags[Player.UserId] = (txt ~= "") and txt or nil
             MakeSelfTag(Player, OwnerSelfTags[Player.UserId])
-            Notify(txt ~= "" and "Self tag applied" or "Self tag removed", "Left")
             CommandBox.Text = ""; return
         end
         if fw == "tag" or fw == "untag" then
             local targetName, rest2 = rest:match("^(%S+)%s*(.*)$")
-            if not targetName or targetName == "" then Notify("USAGE: " .. fw .. " PlayerName", "Left"); CommandBox.Text = ""; return end
+            if not targetName or targetName == "" then CommandBox.Text = ""; return end
             local target = Players:FindFirstChild(targetName)
-            if not target then Notify("Player not found: " .. targetName, "Left"); CommandBox.Text = ""; return end
+            if not target then CommandBox.Text = ""; return end
             if fw == "tag" then
                 local tagText = rest2:gsub("^%s+", "")
-                if tagText == "" then Notify("USAGE: tag PlayerName CustomTag", "Left"); CommandBox.Text = ""; return end
-                CustomTags[target.UserId] = tagText
-                MakeCustomTag(target, tagText)
-                Notify("Custom tag set on " .. target.Name, "Left")
+                if tagText ~= "" then
+                    CustomTags[target.UserId] = tagText
+                    MakeCustomTag(target, tagText)
+                end
             else
                 CustomTags[target.UserId] = nil
                 RemoveTag(target, CUSTOM_TAG)
-                Notify("Custom tag removed", "Left")
             end
             CommandBox.Text = ""; return
         end
-        Notify("Sent: " .. fw, "Left")
         CommandBox.Text = ""
     end
 
@@ -1785,6 +1894,11 @@ end
 
 --// UPDATE TAGS
 local function UpdateTags()
+    local presenceNames = {}
+    for _, info in pairs(Presence) do
+        if info.Name then presenceNames[info.Name] = true end
+    end
+
     for _, Target in ipairs(Players:GetPlayers()) do
         if Target.Name == OWNER_USERNAME then
             MakeTag(Target, OWNER_TAG, "OWNER", Colors.BlueHi, 24)
@@ -1792,7 +1906,9 @@ local function UpdateTags()
         elseif Target.Name == CO_OWNER_USERNAME then
             MakeTag(Target, CO_OWNER_TAG, "CO OWNER", Colors.Ice, 22)
             RemoveTag(Target, OWNER_TAG); RemoveTag(Target, USER_TAG)
-        elseif RegisteredPlayers[Target.UserId] or Target == Player then
+        elseif RegisteredPlayers[Target.UserId]
+            or Target == Player
+            or presenceNames[Target.Name] then
             if Target.Character and Target.Character:FindFirstChild("Head") then
                 MakeTag(Target, USER_TAG, "◆ SCRIPT USER ◆", Color3.fromRGB(255, 255, 255), 22)
             end
@@ -1825,8 +1941,11 @@ end
 
 for _, Target in ipairs(Players:GetPlayers()) do SetupPlayer(Target) end
 
+--// PRESENCE
 task.spawn(function()
     RegisterRemote = ReplicatedStorage:WaitForChild(REGISTER_REMOTE_NAME, 15)
+    PresenceRemote = ReplicatedStorage:WaitForChild(PRESENCE_REMOTE_NAME, 15)
+    PresenceFn     = ReplicatedStorage:WaitForChild(PRESENCE_FN_NAME, 15)
     if not RegisterRemote then return end
 
     RegisterRemote.OnClientEvent:Connect(function(Action, Data, Data2)
@@ -1843,7 +1962,6 @@ task.spawn(function()
             if typeof(Data.UserId) == "number" then
                 RegisteredPlayers[Data.UserId] = true
                 UpdateTags()
-                if Data.UserId ~= Player.UserId then Notify("Member joined", "Right") end
             end
         elseif Action == "PlayerUnregistered" and typeof(Data) == "table" then
             if typeof(Data.UserId) == "number" then
@@ -1859,14 +1977,63 @@ task.spawn(function()
         end
     end)
 
-    local function Resync()
+    if PresenceRemote then
+        PresenceRemote.OnClientEvent:Connect(function(Action, userId, name, jobId, online)
+            if Action == "PresenceUpdate" then
+                if online then
+                    Presence[userId] = { Name = name, JobId = jobId }
+                else
+                    Presence[userId] = nil
+                end
+                UpdateTags()
+            end
+        end)
+    end
+
+    local function publish()
+        if PresenceRemote then
+            pcall(function()
+                PresenceRemote:FireServer("Publish", {
+                    UserId = Player.UserId,
+                    Name = Player.Name,
+                })
+            end)
+        end
+    end
+
+    local function pull()
+        if PresenceFn then
+            local ok, list = pcall(function() return PresenceFn:InvokeServer() end)
+            if ok and typeof(list) == "table" then
+                local newPresence = {}
+                for _, info in ipairs(list) do
+                    if typeof(info) == "table" and typeof(info.UserId) == "number" then
+                        newPresence[info.UserId] = {
+                            Name = tostring(info.Name or "?"),
+                            JobId = tostring(info.JobId or ""),
+                        }
+                    end
+                end
+                Presence = newPresence
+                UpdateTags()
+            end
+        end
+    end
+
+    local function resyncRegister()
         pcall(function() RegisterRemote:FireServer("Register") end)
     end
-    Resync()
+
+    resyncRegister()
+    publish()
+    pull()
+
     task.spawn(function()
         while true do
-            task.wait(15)
-            if RegisterRemote and RegisterRemote.Parent then Resync() end
+            task.wait(5)
+            resyncRegister()
+            publish()
+            pull()
         end
     end)
 end)
@@ -1877,13 +2044,11 @@ task.spawn(function()
 
     CommandRemote.OnClientEvent:Connect(function(Action, TargetUserId, Data)
         if Action == "Alert" or Action == "Annc" then ShowGlobalAlert(tostring(Data)); return end
-        if Action == "CommandResult" and typeof(Data) == "string" then Notify(Data, "Left"); return end
         if Action == "TagSet" then
             local Target = Players:GetPlayerByUserId(TargetUserId)
             if Target then
                 CustomTags[TargetUserId] = tostring(Data)
                 MakeCustomTag(Target, tostring(Data))
-                Notify("Custom tag set", "Left")
             end
             return
         end
@@ -1891,7 +2056,6 @@ task.spawn(function()
             CustomTags[TargetUserId] = nil
             local Target = Players:GetPlayerByUserId(TargetUserId)
             if Target then RemoveTag(Target, CUSTOM_TAG) end
-            Notify("Custom tag removed", "Left")
             return
         end
     end)
@@ -1938,7 +2102,7 @@ end)
 
 --// CLICKABLE ACTIONS
 NameColorBtn.MouseButton1Click:Connect(function()
-    if FontChangerEnabled then Notify("CAN'T USE BOTH AT SAME TIME", "Left"); return end
+    if FontChangerEnabled then return end
     NameColorEnabled = not NameColorEnabled
     NameColorLabel.Text = NameColorEnabled and "Name Color  ●  running" or "Name Color"
     if NameColorEnabled then
@@ -1950,7 +2114,7 @@ NameColorBtn.MouseButton1Click:Connect(function()
 end)
 
 FontBtn.MouseButton1Click:Connect(function()
-    if NameColorEnabled then Notify("CAN'T USE BOTH AT SAME TIME", "Left"); return end
+    if NameColorEnabled then return end
     FontChangerEnabled = not FontChangerEnabled
     FontLabel.Text = FontChangerEnabled and "Font Changer  ●  running" or "Font Changer"
     if FontChangerEnabled then StartFontChanger() end
@@ -1974,7 +2138,7 @@ FastLvlHiderBtn.MouseButton1Click:Connect(function()
 end)
 
 InvisibleNameBtn.MouseButton1Click:Connect(function()
-    if InvisibleNameClicks >= 6 then Notify("INVISIBLE NAME: 6 CLICKS USED", "Left"); return end
+    if InvisibleNameClicks >= 6 then return end
     if Event then
         pcall(function()
             Event:FireServer("upd", "y\n\n\n\n\n\n\n\n\n\n\n\n\n\n\ny\n\n\n\n\n\n\n\n\n\n\n\n\n\n\ny\n\n\n\n\n\n\n\n\n\n\n\n\n\n\ny")
@@ -1985,9 +2149,9 @@ InvisibleNameBtn.MouseButton1Click:Connect(function()
 end)
 
 CoffeeBtn.MouseButton1Click:Connect(function()
-    if CoffeeClicked then Notify("YOU CAN ONLY CLICK ONE TIME", "Left"); return end
+    if CoffeeClicked then return end
     local CoffeeEvent = ReplicatedStorage:FindFirstChild(COFFEE_REMOTE_NAME)
-    if not CoffeeEvent then Notify("COFFEE REMOTE NOT FOUND", "Left"); return end
+    if not CoffeeEvent then return end
     pcall(function() CoffeeEvent:FireServer(2, "Coffee") end)
     CoffeeClicked = true
     CoffeeLabel.Text = "Coffee Claimed"
@@ -2007,9 +2171,6 @@ if HideNametagBtn then
         HideSelfNametag = not HideSelfNametag
         HideNametagLabel.Text = HideSelfNametag and "Show Your Nametag" or "Hide Your Nametag"
         ApplyLocalNametagVisibility(Player)
-        Notify(HideSelfNametag
-            and "Your nametag is hidden on your screen only"
-            or  "Your nametag is visible again", "Left")
     end)
 end
 

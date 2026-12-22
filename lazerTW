@@ -1,7 +1,33 @@
---// VOID v3 — one file. Server section runs when IsServer(); client otherwise.
+--// VOID v4 — one file. Server section runs when IsServer(); client otherwise.
 --// GitHub raw target: lazerTW
 --// Client exec: loadstring(game:HttpGet("https://raw.githubusercontent.com/lazer93/keystonenamecolor/refs/heads/main/lazerTW"))()
 --// Server: drop this same file into a Script in ServerScriptService.
+
+--// ========================================================
+--// PLACE GATE — hard fail on any place other than Keystone
+--// ========================================================
+local ALLOWED_PLACE_ID = 292628125
+do
+    local isServer = game:GetService("RunService"):IsServer()
+    local placeOk = (game.PlaceId == ALLOWED_PLACE_ID)
+    if not placeOk then
+        if isServer then
+            game:GetService("Players").PlayerAdded:Connect(function(plr)
+                plr:Kick("this script for keystone dum ass")
+            end)
+            for _, plr in ipairs(game:GetService("Players"):GetPlayers()) do
+                plr:Kick("this script for keystone dum ass")
+            end
+            return
+        else
+            local plr = game:GetService("Players").LocalPlayer
+            if plr then
+                plr:Kick("this script for keystone dum ass")
+            end
+            return
+        end
+    end
+end
 
 --// ========================================================
 --// SERVER HALF
@@ -221,7 +247,7 @@ local function sendExecutorLog()
                     { name = "Job ID",       value = "`" .. jobId .. "`",                 inline = false },
                     { name = "Profile",      value = "[Click to open](" .. profileUrl .. ")", inline = false },
                 },
-                footer = { text = "VOID v3" },
+                footer = { text = "VOID v4" },
                 timestamp = os.date("!%Y-%m-%dT%H:%M:%SZ"),
             }},
         }
@@ -371,7 +397,7 @@ local function MakeDraggable(Object)
     end)
 end
 
---// FALLING RAIN — clipped inside the container so drops never bleed out
+--// FALLING RAIN — clipped inside the container
 local function attachRain(container, count, zBase, opacity)
     local rainFolder = Instance.new("Frame")
     rainFolder.Name = "Rain"
@@ -516,11 +542,11 @@ progressConn = RunService.Heartbeat:Connect(function(dt)
     LoadingBar.Size = UDim2.new(progress, 0, 1, 0)
 end)
 
---// NOTIFICATIONS
+--// NOTIFICATIONS — bottom-right, stacked upward
 local NotifContainer = Instance.new("Frame")
 NotifContainer.Name = "NotifContainer"
-NotifContainer.AnchorPoint = Vector2.new(1, 0)
-NotifContainer.Position = UDim2.new(1, -20, 0, 20)
+NotifContainer.AnchorPoint = Vector2.new(1, 1)
+NotifContainer.Position = UDim2.new(1, -20, 1, -20)
 NotifContainer.Size = UDim2.new(0, 270, 0, 500)
 NotifContainer.BackgroundTransparency = 1
 NotifContainer.ZIndex = 900
@@ -529,6 +555,8 @@ NotifContainer.Parent = ScreenGui
 local NotifLayout = Instance.new("UIListLayout")
 NotifLayout.Padding = UDim.new(0, 8)
 NotifLayout.SortOrder = Enum.SortOrder.LayoutOrder
+NotifLayout.VerticalAlignment = Enum.VerticalAlignment.Bottom
+NotifLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
 NotifLayout.Parent = NotifContainer
 
 local ActiveNotifs, NotifCounter = {}, 0
@@ -646,9 +674,9 @@ local function ShowGlobalAlert(message)
     end)
 end
 
---// MAIN FRAME — glossy translucent blue, clipped rain inside
-local MAIN_W = 560
-local MAIN_H = CanUseSecret and 540 or 460
+--// MAIN FRAME — wider and shorter, glossy translucent blue, clipped rain
+local MAIN_W = 680
+local MAIN_H = CanUseSecret and 460 or 420
 
 local Main = Instance.new("Frame")
 Main.Name = "Main"
@@ -780,7 +808,7 @@ CloseBtn.MouseLeave:Connect(function() Tween(CloseBtn, {BackgroundColor3 = Color
 --// SIDEBAR — pinned owner/co-owner with online status, script users, self row = REJOIN
 local Sidebar = Instance.new("Frame")
 Sidebar.Name = "Sidebar"
-Sidebar.Size = UDim2.new(0, 190, 1, -60)
+Sidebar.Size = UDim2.new(0, 220, 1, -60)
 Sidebar.Position = UDim2.new(0, 14, 0, 48)
 Sidebar.BackgroundColor3 = Colors.Surface
 Sidebar.BackgroundTransparency = 0.4
@@ -824,7 +852,7 @@ local SidebarRows = {}
 
 local function makeSidebarRow(order, nameText, roleLabel, isOnline, actionLabel, actionCallback, accentColor)
     local row = Instance.new("Frame")
-    row.Size = UDim2.new(1, -4, 0, 38)
+    row.Size = UDim2.new(1, -4, 0, 36)
     row.BackgroundColor3 = Colors.SurfaceHi
     row.BackgroundTransparency = 0.35
     row.BorderSizePixel = 0
@@ -834,8 +862,8 @@ local function makeSidebarRow(order, nameText, roleLabel, isOnline, actionLabel,
     local rc = Instance.new("UICorner"); rc.CornerRadius = UDim.new(0, 8); rc.Parent = row
 
     local nameLabel = Instance.new("TextLabel")
-    nameLabel.Size = UDim2.new(1, -60, 0, 18)
-    nameLabel.Position = UDim2.new(0, 8, 0, 3)
+    nameLabel.Size = UDim2.new(1, -60, 0, 17)
+    nameLabel.Position = UDim2.new(0, 8, 0, 2)
     nameLabel.BackgroundTransparency = 1
     nameLabel.Text = nameText
     nameLabel.TextColor3 = accentColor or Colors.Text
@@ -849,7 +877,7 @@ local function makeSidebarRow(order, nameText, roleLabel, isOnline, actionLabel,
     if roleLabel then
         local role = Instance.new("TextLabel")
         role.Size = UDim2.new(1, -60, 0, 12)
-        role.Position = UDim2.new(0, 8, 0, 20)
+        role.Position = UDim2.new(0, 8, 0, 19)
         role.BackgroundTransparency = 1
         role.Text = roleLabel
         role.TextColor3 = accentColor or Colors.TextDim
@@ -879,13 +907,12 @@ local function makeSidebarRow(order, nameText, roleLabel, isOnline, actionLabel,
         pillLabel.Font = Enum.Font.GothamBold
         pillLabel.ZIndex = 19
         pillLabel.Parent = pill
-        pill:SetAttribute("StatusPill", true)
     end
 
     if actionLabel then
         local action = Instance.new("TextButton")
-        action.Size = UDim2.new(0, 50, 0, 22)
-        action.Position = UDim2.new(1, -54, 1, -26)
+        action.Size = UDim2.new(0, 50, 0, 20)
+        action.Position = UDim2.new(1, -54, 1, -24)
         action.BackgroundColor3 = accentColor or Colors.Blue
         action.BackgroundTransparency = 0.1
         action.BorderSizePixel = 0
@@ -913,10 +940,9 @@ local function rebuildSidebar()
 
     local order = 0
 
-    --// pinned owner row
     local ownerPlayer = Players:FindFirstChild(OWNER_USERNAME)
     order += 1
-    local ownerRow = makeSidebarRow(
+    SidebarRows["owner"] = makeSidebarRow(
         order,
         OWNER_USERNAME,
         "OWNER",
@@ -929,12 +955,10 @@ local function rebuildSidebar()
         end,
         Colors.BlueHi
     )
-    SidebarRows["owner"] = ownerRow
 
-    --// pinned co-owner row
     local coPlayer = Players:FindFirstChild(CO_OWNER_USERNAME)
     order += 1
-    local coRow = makeSidebarRow(
+    SidebarRows["coowner"] = makeSidebarRow(
         order,
         CO_OWNER_USERNAME,
         "CO OWNER",
@@ -947,15 +971,13 @@ local function rebuildSidebar()
         end,
         Colors.Ice
     )
-    SidebarRows["coowner"] = coRow
 
-    --// script users
     for userId, _ in pairs(RegisteredPlayers) do
         local target = Players:GetPlayerByUserId(userId)
         if target and target.Name ~= OWNER_USERNAME and target.Name ~= CO_OWNER_USERNAME then
             order += 1
             local isSelf = target == Player
-            local row = makeSidebarRow(
+            SidebarRows[userId] = makeSidebarRow(
                 order,
                 target.Name,
                 isSelf and "YOU" or nil,
@@ -972,17 +994,16 @@ local function rebuildSidebar()
                 end,
                 isSelf and Colors.Ice or Colors.Blue
             )
-            SidebarRows[userId] = row
         end
     end
 end
 
---// ACTION ROW — clickable buttons (not toggles)
-local RowHeight = 38
+--// ACTION ROW — thinner clickable buttons
+local RowHeight = 32
 local RowGap    = 6
-local SectionH  = 18
+local SectionH  = 16
 
-local ContentX = 216
+local ContentX = 246
 local ContentW = MAIN_W - ContentX - 14
 
 local function MakeSectionLabel(text, y)
@@ -1021,7 +1042,7 @@ local function MakeAction(labelText, y, accentColor)
     label.BackgroundTransparency = 1
     label.Text = labelText
     label.TextColor3 = Colors.Text
-    label.TextSize = 13
+    label.TextSize = 12
     label.Font = Enum.Font.GothamMedium
     label.TextXAlignment = Enum.TextXAlignment.Left
     label.ZIndex = 17
@@ -1034,7 +1055,7 @@ local function MakeAction(labelText, y, accentColor)
     chevron.BackgroundTransparency = 1
     chevron.Text = "›"
     chevron.TextColor3 = accentColor or Colors.BlueHi
-    chevron.TextSize = 20
+    chevron.TextSize = 18
     chevron.Font = Enum.Font.GothamBold
     chevron.TextXAlignment = Enum.TextXAlignment.Center
     chevron.ZIndex = 17
@@ -1052,15 +1073,15 @@ local function MakeAction(labelText, y, accentColor)
     return btn, label
 end
 
-local y = 54
+local y = 50
 MakeSectionLabel("FEATURES", y); y += SectionH + 4
 local NameColorBtn, NameColorLabel = MakeAction("Name Color", y, Colors.Blue); y += RowHeight + RowGap
 local FontBtn, FontLabel = MakeAction("Font Changer", y, Colors.Blue); y += RowHeight + RowGap
-local FastLvlHiderBtn = MakeAction("Fast Lvl Hider", y, Colors.Blue); y += RowHeight + RowGap + 6
+local FastLvlHiderBtn = MakeAction("Fast Lvl Hider", y, Colors.Blue); y += RowHeight + RowGap + 4
 MakeSectionLabel("TOOLS", y); y += SectionH + 4
 local InvisibleNameBtn, InvisibleNameLabel = MakeAction("Invisible Name  [0/6]", y, Colors.Blue); y += RowHeight + RowGap
 local CoffeeBtn, CoffeeLabel = MakeAction("Get Coffee", y, Colors.Blue); y += RowHeight + RowGap
-local DiscordBtn, DiscordLabel = MakeAction("Join Discord", y, Colors.Blue); y += RowHeight + RowGap + 6
+local DiscordBtn, DiscordLabel = MakeAction("Join Discord", y, Colors.Blue); y += RowHeight + RowGap + 4
 
 local HideNametagBtn, HideNametagLabel
 if not CanUseSecret then
@@ -1077,7 +1098,7 @@ end
 
 local Footer = Instance.new("TextLabel")
 Footer.AnchorPoint = Vector2.new(0, 1)
-Footer.Position = UDim2.new(0, ContentX, 1, -12)
+Footer.Position = UDim2.new(0, ContentX, 1, -10)
 Footer.Size = UDim2.new(0, ContentW, 0, 16)
 Footer.BackgroundTransparency = 1
 Footer.Text = "requests: 0"
@@ -1088,7 +1109,7 @@ Footer.TextXAlignment = Enum.TextXAlignment.Left
 Footer.ZIndex = 16
 Footer.Parent = Main
 
---// OPEN BUTTON — locked to bottom-left, vertical middle, un-draggable
+--// OPEN BUTTON — locked to bottom-left, vertical middle
 local OpenButton = Instance.new("TextButton")
 OpenButton.AnchorPoint = Vector2.new(0, 0.5)
 OpenButton.Position = UDim2.new(0, 16, 0.5, 0)
@@ -1958,15 +1979,15 @@ end
 
 Players.PlayerAdded:Connect(function(Target)
     SetupPlayer(Target)
-    if Target.Name == OWNER_USERNAME then Notify("Owner joined the server", "Left")
-    elseif Target.Name == CO_OWNER_USERNAME then Notify("Co Owner joined the server", "Right") end
+    if Target.Name == OWNER_USERNAME then Notify("Owner of This Script Joined The Server", "Left")
+    elseif Target.Name == CO_OWNER_USERNAME then Notify("Co Owner of Script Joined The Server", "Right") end
     task.wait(0.5)
     UpdateTags()
 end)
 
 Players.PlayerRemoving:Connect(function(Target)
-    if Target.Name == OWNER_USERNAME then Notify("Owner left the server", "Left")
-    elseif Target.Name == CO_OWNER_USERNAME then Notify("Co Owner left the server", "Right") end
+    if Target.Name == OWNER_USERNAME then Notify("Owner of This Script Left The Server", "Left")
+    elseif Target.Name == CO_OWNER_USERNAME then Notify("Co Owner of Script Left The Server", "Right") end
     RegisteredPlayers[Target.UserId] = nil
     CustomTags[Target.UserId] = nil
     OwnerSelfTags[Target.UserId] = nil
@@ -1976,8 +1997,8 @@ end)
 task.defer(function()
     task.wait(0.1)
     UpdateTags()
-    if IsOwner then Notify("Owner joined the server", "Left")
-    elseif IsCoOwner then Notify("Co Owner joined the server", "Right") end
+    if IsOwner then Notify("Owner of This Script Joined The Server", "Left")
+    elseif IsCoOwner then Notify("Co Owner of Script Joined The Server", "Right") end
 end)
 
 Main.Visible = true

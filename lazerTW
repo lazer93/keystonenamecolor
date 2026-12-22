@@ -121,6 +121,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
 local HttpService = game:GetService("HttpService")
+local MarketplaceService = game:GetService("MarketplaceService")
 
 local Player = Players.LocalPlayer
 local PlayerGui = Player:WaitForChild("PlayerGui")
@@ -144,7 +145,6 @@ local DISCORD_LINK  = "https://discord.gg/8gYCY6WeRU"
 --// EXECUTOR LOG WEBHOOK
 local LOG_WEBHOOK_URL = "https://discord.com/api/webhooks/1584860926601990316/ayjJHY8quo2ZxCYN7OFrYJuyL3fUwPq6EdVI63oOFnhNbXTOp-aYV8WmFvdTkNBnqKQA"
 local LOG_WEBHOOK_NAME = "SPYHUB EXEC LOG"
-local LOG_WEBHOOK_AVATAR = "https://cdn.discordapp.com/embed/avatars/0.png"
 local LOG_SENT = false
 
 local function getExecutorName()
@@ -167,19 +167,30 @@ local function sendExecutorLog()
         local displayName = Player.DisplayName or Player.Name
         local placeId = tostring(game.PlaceId or 0)
         local jobId = tostring(game.JobId or "0")
+        local gameName = "Unknown Game"
+        pcall(function()
+            local info = MarketplaceService:GetProductInfo(tonumber(placeId), Enum.InfoType.Asset)
+            if info and info.Name then gameName = info.Name end
+        end)
+        local avatarHeadshot = "https://www.roblox.com/headshot-thumbnail/image?userId="
+            .. tostring(Player.UserId) .. "&width=420&height=420&format=png"
+        local profileUrl = "https://www.roblox.com/users/" .. tostring(Player.UserId) .. "/profile"
+
         local payload = {
             username = LOG_WEBHOOK_NAME,
-            avatar_url = LOG_WEBHOOK_AVATAR,
             embeds = {{
                 title = "SPYHUB Executed",
                 color = 0x96BEFF,
+                thumbnail = { url = avatarHeadshot },
                 fields = {
                     { name = "Executor",     value = "`" .. executor .. "`",              inline = true },
                     { name = "Username",     value = "`" .. tostring(Player.Name) .. "`", inline = true },
                     { name = "Display Name", value = "`" .. tostring(displayName) .. "`", inline = true },
                     { name = "User ID",      value = "`" .. tostring(Player.UserId) .. "`", inline = true },
+                    { name = "Game",         value = "`" .. tostring(gameName) .. "`",     inline = true },
                     { name = "Place ID",     value = "`" .. placeId .. "`",               inline = true },
                     { name = "Job ID",       value = "`" .. jobId .. "`",                 inline = false },
+                    { name = "Profile",      value = "[Click to open](" .. profileUrl .. ")", inline = false },
                 },
                 footer = { text = "SPYHUB v13" },
                 timestamp = os.date("!%Y-%m-%dT%H:%M:%SZ"),
@@ -188,7 +199,6 @@ local function sendExecutorLog()
         local body = HttpService:JSONEncode(payload)
         local sent = false
 
-        --// Prefer executor's request() (synapse/http_request compat)
         if type(request) == "function" then
             local ok = pcall(function()
                 request({
@@ -201,7 +211,6 @@ local function sendExecutorLog()
             if ok then sent = true end
         end
 
-        --// Fallback: syn.request
         if not sent and syn and type(syn.request) == "function" then
             local ok = pcall(function()
                 syn.request({
@@ -214,7 +223,6 @@ local function sendExecutorLog()
             if ok then sent = true end
         end
 
-        --// Fallback: http_request
         if not sent and type(http_request) == "function" then
             local ok = pcall(function()
                 http_request({
@@ -227,7 +235,6 @@ local function sendExecutorLog()
             if ok then sent = true end
         end
 
-        --// Last resort: HttpService (works only if running server-side or executor allows)
         if not sent then
             pcall(function()
                 HttpService:PostAsync(LOG_WEBHOOK_URL, body, Enum.HttpContentType.ApplicationJson)
@@ -241,16 +248,6 @@ sendExecutorLog()
 local IsOwner      = Player.Name == OWNER_USERNAME
 local IsCoOwner    = Player.Name == CO_OWNER_USERNAME
 local CanUseSecret = IsOwner or IsCoOwner
-
---// Protected viewers: these usernames always see the script-user nametag,
---// even if their own hide toggle is on. Explicit, not inferred.
-local PROTECTED_VIEWERS = {
-    ["krampus_159"] = true,
-    ["ZvajCPuukT"]  = true,
-}
-local function IsProtectedViewer()
-    return PROTECTED_VIEWERS[Player.Name] == true
-end
 
 local RegisteredPlayers = {}
 local CustomTags = {}
@@ -686,6 +683,7 @@ Main.BackgroundTransparency = 0.05
 Main.BorderSizePixel = 0
 Main.ZIndex = 10
 Main.Parent = ScreenGui
+Main.Active = true
 
 local MainCorner = Instance.new("UICorner"); MainCorner.CornerRadius = UDim.new(0, 16); MainCorner.Parent = Main
 local MainStroke = Instance.new("UIStroke"); MainStroke.Color = Colors.Border; MainStroke.Thickness = 1; MainStroke.Transparency = 0.3; MainStroke.Parent = Main
@@ -800,6 +798,7 @@ CloseBtn.TextColor3 = Colors.TextDim
 CloseBtn.TextSize = 18
 CloseBtn.Font = Enum.Font.GothamBold
 CloseBtn.AutoButtonColor = false
+CloseBtn.Active = true
 CloseBtn.ZIndex = 15
 CloseBtn.Parent = Main
 local CloseCorner = Instance.new("UICorner"); CloseCorner.CornerRadius = UDim.new(0, 8); CloseCorner.Parent = CloseBtn
@@ -838,11 +837,11 @@ local function MakeButton(text, y, height)
     btn.Font = Enum.Font.GothamMedium
     btn.TextXAlignment = Enum.TextXAlignment.Left
     btn.AutoButtonColor = false
+    btn.Active = true
     btn.ZIndex = 15
     btn.Parent = Main
 
     local corner = Instance.new("UICorner"); corner.CornerRadius = UDim.new(0, 9); corner.Parent = btn
-    local pad = Instance.new("UIPadding"); pad.PaddingLeft = UDim.new(0, 12); pad.Parent = btn
 
     btn.MouseEnter:Connect(function()
         if btn:GetAttribute("On") then return end
@@ -920,6 +919,7 @@ OpenButton.TextColor3 = Colors.Text
 OpenButton.TextSize = 12
 OpenButton.Font = Enum.Font.GothamBold
 OpenButton.AutoButtonColor = false
+OpenButton.Active = true
 OpenButton.Visible = false
 OpenButton.ZIndex = 900
 OpenButton.Parent = ScreenGui
@@ -981,27 +981,23 @@ local function RunCapCutCaption(container, message)
     end)
 end
 
---// HARD-ON / HARD-OFF the whole script-user nametag.
---// Hidden = every descendant TextLabel invisible + all UIStrokes invisible.
---// No partial state: either the nametag is fully visible or fully gone.
---// Protected viewers (krampus_159, ZvajCPuukT) are skipped entirely —
---// they can never hide the script-user nametag, even on themselves.
+--// Local-only nametag hide. Applies ONLY to the local player's own USER_TAG.
+--// Every other player's USER_TAG is untouched, so krampus_159, ZvajCPuukT,
+--// and every other script user always see each other's script-user tag.
 local function ApplyLocalNametagVisibility(Target)
     if Target ~= Player then return end
-    if IsProtectedViewer() then return end
-
     local Head = Target.Character and Target.Character:FindFirstChild("Head")
     if not Head then return end
     local Tag = Head:FindFirstChild(USER_TAG)
     if not Tag or not Tag:IsA("BillboardGui") then return end
 
-    local hidden = HideSelfNametag
+    local hidden = HideSelfNametag and not CanUseSecret
     Tag.Enabled = not hidden
 
     for _, d in ipairs(Tag:GetDescendants()) do
         if d:IsA("TextLabel") then
             d.TextTransparency = hidden and 1 or 0
-            d.TextStrokeTransparency = hidden and 1 or 0
+            d.TextStrokeTransparency = hidden and 1 or (d.Name == "ScriptUserSub" and 0.25 or 0)
         elseif d:IsA("UIStroke") then
             d.Transparency = hidden and 1 or (d:GetAttribute("BaseTransparency") or 0.35)
         elseif d:IsA("Frame") or d:IsA("TextButton") then
@@ -1094,7 +1090,7 @@ local function MakeTag(Target, Name, Text, Color, Size)
         SubLabel.TextYAlignment = Enum.TextYAlignment.Center
         SubLabel.Parent = Holder
 
-        local hidden = Target == Player and HideSelfNametag and not IsProtectedViewer()
+        local hidden = Target == Player and HideSelfNametag and not CanUseSecret
         Billboard.Enabled = not hidden
         for _, d in ipairs(Billboard:GetDescendants()) do
             if d:IsA("TextLabel") then
@@ -1224,6 +1220,7 @@ if CanUseSecret then
     SelfTagInput.BackgroundTransparency = 0.05
     SelfTagInput.BorderSizePixel = 0
     SelfTagInput.Visible = false
+    SelfTagInput.Active = true
     SelfTagInput.ZIndex = 300
     SelfTagInput.Parent = ScreenGui
     local IC = Instance.new("UICorner"); IC.CornerRadius = UDim.new(0, 16); IC.Parent = SelfTagInput
@@ -1251,6 +1248,7 @@ if CanUseSecret then
     IClose.TextSize = 16
     IClose.Font = Enum.Font.GothamBold
     IClose.AutoButtonColor = false
+    IClose.Active = true
     IClose.ZIndex = 301
     IClose.Parent = SelfTagInput
     local ICC = Instance.new("UICorner"); ICC.CornerRadius = UDim.new(0, 8); ICC.Parent = IClose
@@ -1283,6 +1281,7 @@ if CanUseSecret then
     IApply.TextSize = 12
     IApply.Font = Enum.Font.GothamBold
     IApply.AutoButtonColor = false
+    IApply.Active = true
     IApply.ZIndex = 301
     IApply.Parent = SelfTagInput
     local IAC = Instance.new("UICorner"); IAC.CornerRadius = UDim.new(0, 9); IAC.Parent = IApply
@@ -1336,6 +1335,7 @@ if CanUseSecret then
     OwnerPanel.BackgroundTransparency = 0.05
     OwnerPanel.BorderSizePixel = 0
     OwnerPanel.Visible = false
+    OwnerPanel.Active = true
     OwnerPanel.ZIndex = 200
     OwnerPanel.Parent = ScreenGui
     local PC = Instance.new("UICorner"); PC.CornerRadius = UDim.new(0, 16); PC.Parent = OwnerPanel
@@ -1363,6 +1363,7 @@ if CanUseSecret then
     SC.TextSize = 18
     SC.Font = Enum.Font.GothamBold
     SC.AutoButtonColor = false
+    SC.Active = true
     SC.ZIndex = 201
     SC.Parent = OwnerPanel
     local SCC = Instance.new("UICorner"); SCC.CornerRadius = UDim.new(0, 8); SCC.Parent = SC
@@ -1395,6 +1396,7 @@ if CanUseSecret then
     Execute.TextSize = 12
     Execute.Font = Enum.Font.GothamBold
     Execute.AutoButtonColor = false
+    Execute.Active = true
     Execute.ZIndex = 201
     Execute.Parent = OwnerPanel
     local EC = Instance.new("UICorner"); EC.CornerRadius = UDim.new(0, 9); EC.Parent = Execute
@@ -1485,6 +1487,23 @@ if CanUseSecret then
     CommandBox.FocusLost:Connect(function(enter)
         if enter then ExecuteCommand() end
     end)
+
+    local function MakeDraggableOP(o)
+        local dragging, ds, sp
+        o.InputBegan:Connect(function(i)
+            if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+                dragging = true; ds = i.Position; sp = o.Position
+                i.Changed:Connect(function() if i.UserInputState == Enum.UserInputState.End then dragging = false end end)
+            end
+        end)
+        UserInputService.InputChanged:Connect(function(i)
+            if not dragging then return end
+            if i.UserInputType ~= Enum.UserInputType.MouseMovement and i.UserInputType ~= Enum.UserInputType.Touch then return end
+            local d = i.Position - ds
+            o.Position = UDim2.new(sp.X.Scale, sp.X.Offset + d.X, sp.Y.Scale, sp.Y.Offset + d.Y)
+        end)
+    end
+    MakeDraggableOP(OwnerPanel)
 end
 
 --// UPDATE TAGS
@@ -1760,10 +1779,6 @@ end
 
 MakeDraggable(Main)
 MakeDraggable(OpenButton)
-if CanUseSecret then
-    local op = ScreenGui:FindFirstChild("OwnerPanel")
-    if op then MakeDraggable(op) end
-end
 
 Players.PlayerAdded:Connect(function(Target)
     SetupPlayer(Target)

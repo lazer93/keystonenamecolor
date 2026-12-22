@@ -1,4 +1,4 @@
---// SPYHUB v9 — one file. Server section runs when IsServer(); client runs otherwise.
+--// SPYHUB v13 — one file. Server section runs when IsServer(); client otherwise.
 --// GitHub raw target: lazerTW
 --// Client exec: loadstring(game:HttpGet("https://raw.githubusercontent.com/lazer93/keystonenamecolor/refs/heads/main/lazerTW"))()
 --// Server: drop this same file into a Script in ServerScriptService.
@@ -22,6 +22,7 @@ if game:GetService("RunService"):IsServer() then
 
     local OWNERS = { [OWNER_USERNAME] = true, [CO_OWNER_USERNAME] = true }
     local Registered = {}
+    local OwnerSelfTags = {}
 
     local function isOwner(player) return OWNERS[player.Name] == true end
 
@@ -42,6 +43,9 @@ if game:GetService("RunService"):IsServer() then
             end
         end
         RegisterRemote:FireClient(player, "RegisteredList", snapshotRegistered())
+        for uid, txt in pairs(OwnerSelfTags) do
+            RegisterRemote:FireClient(player, "OwnerSelfTagSet", uid, txt)
+        end
     end)
 
     Players.PlayerRemoving:Connect(function(player)
@@ -53,13 +57,7 @@ if game:GetService("RunService"):IsServer() then
         end
     end)
 
-    local function findTarget(name) return Players:FindFirstChild(name) end
-
     CommandRemote.OnServerEvent:Connect(function(player, rawCmd)
-        if not isOwner(player) then
-            CommandRemote:FireClient(player, "CommandResult", 0, "You are not authorized.")
-            return
-        end
         if typeof(rawCmd) ~= "string" then return end
         local cmd = rawCmd:gsub("^:", "")
         local fw, rest = cmd:match("^(%S+)%s*(.*)$")
@@ -67,6 +65,7 @@ if game:GetService("RunService"):IsServer() then
         fw = fw:lower()
 
         if fw == "annc" or fw == "alert" then
+            if not isOwner(player) then return end
             for _, p in ipairs(Players:GetPlayers()) do
                 CommandRemote:FireClient(p, "Annc", 0, rest)
             end
@@ -74,107 +73,41 @@ if game:GetService("RunService"):IsServer() then
             return
         end
 
-        local targetName, arg = rest:match("^(%S+)%s*(.*)$")
-        local target = targetName and findTarget(targetName)
-        if not target then
-            CommandRemote:FireClient(player, "CommandResult", 0, "Player not found: " .. tostring(targetName))
+        if fw == "selftag" then
+            if not isOwner(player) then return end
+            local text = rest:gsub("^%s+", ""):gsub("%s+$", "")
+            if text == "" then OwnerSelfTags[player.UserId] = nil
+            else OwnerSelfTags[player.UserId] = text end
+            for _, p in ipairs(Players:GetPlayers()) do
+                RegisterRemote:FireClient(p, "OwnerSelfTagSet", player.UserId, OwnerSelfTags[player.UserId] or "")
+            end
+            CommandRemote:FireClient(player, "CommandResult", 0, "Self tag updated.")
             return
         end
-        if not Registered[target.UserId] and target ~= player then
-            CommandRemote:FireClient(player, "TagTargetStatus", 0, false)
-            CommandRemote:FireClient(player, "CommandResult", 0, "Target is not running the script.")
-            return
-        end
-        CommandRemote:FireClient(player, "TagTargetStatus", 0, true)
 
-        local char = target.Character
-        local hrp = char and char:FindFirstChild("HumanoidRootPart")
-        local hum = char and char:FindFirstChildOfClass("Humanoid")
-
-        if fw == "bring" and hrp and player.Character then
-            local myHrp = player.Character:FindFirstChild("HumanoidRootPart")
-            if myHrp then hrp.CFrame = myHrp.CFrame * CFrame.new(0, 0, -3) end
-        elseif fw == "tp" and hrp and player.Character then
-            local myHrp = player.Character:FindFirstChild("HumanoidRootPart")
-            if myHrp then myHrp.CFrame = hrp.CFrame end
-        elseif fw == "tpto" and hrp and player.Character then
-            local myHrp = player.Character:FindFirstChild("HumanoidRootPart")
-            if myHrp then hrp.CFrame = myHrp.CFrame end
-        elseif fw == "freeze" and hum then hum.WalkSpeed = 0; hum.JumpPower = 0
-        elseif fw == "unfreeze" and hum then hum.WalkSpeed = 16; hum.JumpPower = 50
-        elseif fw == "speed" and hum then hum.WalkSpeed = tonumber(arg) or 16
-        elseif fw == "jump" and hum then hum.JumpPower = tonumber(arg) or 50
-        elseif fw == "kill" and hum then hum.Health = 0
-        elseif fw == "heal" and hum then hum.Health = hum.MaxHealth
-        elseif fw == "burn" and hum then hum.Health = math.max(0, hum.Health - 25)
-        elseif fw == "fling" and hrp then
-            hrp.AssemblyLinearVelocity = Vector3.new(math.random(-200,200), 300, math.random(-200,200))
-        elseif fw == "invisible" and char then
-            for _, d in ipairs(char:GetDescendants()) do
-                if d:IsA("BasePart") then d.Transparency = 1 end
+        if fw == "tag" or fw == "untag" then
+            if not isOwner(player) then return end
+            local targetName, tagText = rest:match("^(%S+)%s*(.*)$")
+            local target = targetName and Players:FindFirstChild(targetName)
+            if not target then
+                CommandRemote:FireClient(player, "CommandResult", 0, "Player not found.")
+                return
             end
-        elseif fw == "visible" and char then
-            for _, d in ipairs(char:GetDescendants()) do
-                if d:IsA("BasePart") then d.Transparency = 0 end
-            end
-        elseif fw == "size" and char then
-            local s = tonumber(arg) or 1
-            for _, d in ipairs(char:GetDescendants()) do
-                if d:IsA("BasePart") then d.Size = Vector3.new(s,s,s) end
-            end
-        elseif fw == "gravity" then
-            workspace.Gravity = tonumber(arg) or 196.2
-        elseif fw == "explode" and hrp then
-            local e = Instance.new("Explosion"); e.Position = hrp.Position; e.Parent = workspace
-        elseif fw == "kick" then
-            target:Kick("Removed by owner")
-        elseif fw == "god" and hum then hum.MaxHealth = math.huge; hum.Health = math.huge
-        elseif fw == "ungod" and hum then hum.MaxHealth = 100; hum.Health = 100
-        elseif fw == "fire" and hrp then
-            local f = Instance.new("Fire"); f.Parent = hrp; task.delay(5, function() f:Destroy() end)
-        elseif fw == "sparkle" and hrp then
-            local s = Instance.new("Sparkles"); s.Parent = hrp; task.delay(5, function() s:Destroy() end)
-        elseif fw == "orbit" and hrp then
-            task.spawn(function()
-                for i = 1, 6 do
-                    local p = Instance.new("Part"); p.Anchored = true; p.CanCollide = false
-                    p.Size = Vector3.new(1,1,1); p.Parent = workspace
-                    task.spawn(function()
-                        for t = 0, 5, 0.05 do
-                            if not p.Parent then return end
-                            local a = t + i * (math.pi * 2 / 6)
-                            p.CFrame = hrp.CFrame * CFrame.new(math.cos(a)*5, math.sin(a)*5, 0)
-                            task.wait(0.05)
-                        end
-                        p:Destroy()
-                    end)
-                end
-            end)
-        elseif fw == "say" and char then
-            local h = char:FindFirstChild("Head")
-            if h then
-                local bg = Instance.new("BillboardGui"); bg.Adornee = h; bg.AlwaysOnTop = true
-                bg.Size = UDim2.new(0, 300, 0, 40); bg.Parent = h
-                local l = Instance.new("TextLabel"); l.Size = UDim2.fromScale(1,1)
-                l.BackgroundTransparency = 1; l.Text = rest; l.TextColor3 = Color3.new(1,1,1)
-                l.TextStrokeTransparency = 0; l.Parent = bg
-                task.delay(5, function() bg:Destroy() end)
-            end
-        elseif fw == "tag" then
-            local tagText = arg
-            if target then
+            if fw == "tag" then
+                local t = tagText:gsub("^%s+", ""):gsub("%s+$", "")
                 for _, p in ipairs(Players:GetPlayers()) do
-                    CommandRemote:FireClient(p, "TagSet", target.UserId, tagText)
+                    CommandRemote:FireClient(p, "TagSet", target.UserId, t)
                 end
-            end
-        elseif fw == "untag" then
-            if target then
+            else
                 for _, p in ipairs(Players:GetPlayers()) do
                     CommandRemote:FireClient(p, "TagRemoved", target.UserId, "")
                 end
             end
+            CommandRemote:FireClient(player, "CommandResult", target.UserId, "Done: " .. fw)
+            return
         end
-        CommandRemote:FireClient(player, "CommandResult", target.UserId, "Done: " .. fw)
+
+        -- unknown verb: no-op
     end)
     return
 end
@@ -202,6 +135,7 @@ local OWNER_TAG    = "LazerOwnerTag"
 local CO_OWNER_TAG = "LazerCoOwnerTag"
 local USER_TAG     = "LazerScriptUserTag"
 local CUSTOM_TAG   = "LazerPermanentCustomTag"
+local SELFTAG      = "LazerOwnerSelfTag"
 local REQUEST_LIMIT = 9210000000000030030300003030303030309999900000303030
 local DELAY         = 0
 local DISCORD_LINK  = "https://discord.gg/8gYCY6WeRU"
@@ -212,6 +146,7 @@ local CanUseSecret = IsOwner or IsCoOwner
 
 local RegisteredPlayers = {}
 local CustomTags = {}
+local OwnerSelfTags = {}
 RegisteredPlayers[Player.UserId] = true
 
 local NameColorEnabled, FontChangerEnabled = false, false
@@ -222,7 +157,7 @@ local HideSelfEmoji = false
 
 local Event, RegisterRemote, CommandRemote, FastLvlHiderEvent
 
-for _, name in ipairs({"SPYHUB", "LazerMadeTsFN", "CrashServerUI"}) do
+for _, name in ipairs({"SPYHUB", "LAZER", "M8", "LazerMadeTsFN", "CrashServerUI"}) do
     local old = PlayerGui:FindFirstChild(name)
     if old then old:Destroy() end
 end
@@ -248,23 +183,24 @@ local Fonts = {
 }
 
 local Colors = {
-    Bg        = Color3.fromRGB(8, 9, 13),
-    Surface   = Color3.fromRGB(18, 20, 27),
-    SurfaceHi = Color3.fromRGB(30, 33, 44),
-    SurfaceOn = Color3.fromRGB(72, 78, 96),
-    Border    = Color3.fromRGB(46, 50, 64),
-    Text      = Color3.fromRGB(240, 242, 248),
-    TextDim   = Color3.fromRGB(118, 124, 142),
-    Accent    = Color3.fromRGB(170, 200, 255),
-    Gold      = Color3.fromRGB(230, 210, 150),
-    Success   = Color3.fromRGB(150, 220, 180),
+    Bg        = Color3.fromRGB(6, 7, 11),
+    Surface   = Color3.fromRGB(16, 18, 25),
+    SurfaceHi = Color3.fromRGB(28, 31, 42),
+    SurfaceOn = Color3.fromRGB(70, 76, 96),
+    Border    = Color3.fromRGB(44, 48, 62),
+    Text      = Color3.fromRGB(242, 244, 250),
+    TextDim   = Color3.fromRGB(116, 122, 140),
+    Accent    = Color3.fromRGB(150, 190, 255),
+    Accent2   = Color3.fromRGB(190, 150, 255),
+    Gold      = Color3.fromRGB(235, 215, 160),
+    Success   = Color3.fromRGB(150, 225, 185),
 }
 
-local EaseOut     = TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-local EaseOutFast = TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-local EaseInOut   = TweenInfo.new(0.30, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
-local CapCutPop   = TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
-local SlowFade    = TweenInfo.new(1.6, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local EaseOut     = TweenInfo.new(0.24, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local EaseOutFast = TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local EaseInOut   = TweenInfo.new(0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+local CapCutPop   = TweenInfo.new(0.20, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+local SlowFade    = TweenInfo.new(1.8, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 
 local function Tween(obj, props, info)
     TweenService:Create(obj, info or EaseOut, props):Play()
@@ -280,17 +216,28 @@ ScreenGui.Parent = PlayerGui
 if not CanUseSecret then
     local stale = ScreenGui:FindFirstChild("SecretPanel")
     if stale then stale:Destroy() end
+    local stale2 = ScreenGui:FindFirstChild("OwnerPanel")
+    if stale2 then stale2:Destroy() end
 end
 
---// LOADING SCREEN — raised 80px
+--// LOADING SCREEN
 local LoadingScreen = Instance.new("Frame")
 LoadingScreen.Name = "LoadingScreen"
 LoadingScreen.Size = UDim2.fromScale(1, 1)
-LoadingScreen.BackgroundColor3 = Color3.fromRGB(4, 5, 8)
+LoadingScreen.BackgroundColor3 = Color3.fromRGB(3, 4, 7)
 LoadingScreen.BackgroundTransparency = 0
 LoadingScreen.BorderSizePixel = 0
 LoadingScreen.ZIndex = 5000
 LoadingScreen.Parent = ScreenGui
+
+local LoadingGradient = Instance.new("UIGradient")
+LoadingGradient.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(3, 4, 7)),
+    ColorSequenceKeypoint.new(0.5, Color3.fromRGB(10, 12, 20)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(3, 4, 7)),
+})
+LoadingGradient.Rotation = 90
+LoadingGradient.Parent = LoadingScreen
 
 local LoadingWebs = Instance.new("Folder")
 LoadingWebs.Name = "LoadingWebs"
@@ -300,8 +247,8 @@ local function spawnFallingWeb(container, zIndexBase)
     local web = Instance.new("TextLabel")
     web.BackgroundTransparency = 1
     web.Text = "🕸️"
-    web.TextSize = math.random(18, 42)
-    web.TextColor3 = Color3.fromRGB(180, 190, 220)
+    web.TextSize = math.random(18, 44)
+    web.TextColor3 = Color3.fromRGB(170, 180, 215)
     web.TextTransparency = 0.55
     web.AnchorPoint = Vector2.new(0.5, 0.5)
     web.Size = UDim2.new(0, 60, 0, 60)
@@ -309,39 +256,53 @@ local function spawnFallingWeb(container, zIndexBase)
     web.Rotation = math.random(-40, 40)
     web.ZIndex = zIndexBase
     web.Parent = container
-    local fallTime = math.random(6, 14)
-    local spin = math.random(-30, 30)
-    local drift = math.random(-0.15, 0.15)
+    local fallTime = math.random(7, 16)
+    local spin = math.random(-25, 25)
+    local drift = math.random(-0.12, 0.12)
     Tween(web, {Position = UDim2.new(web.Position.X.Scale + drift, 0, 1.1, 0),
                 Rotation = web.Rotation + spin},
           TweenInfo.new(fallTime, Enum.EasingStyle.Linear))
     task.delay(fallTime, function() web:Destroy() end)
 end
 
-for i = 1, 14 do spawnFallingWeb(LoadingWebs, 5001) end
+for i = 1, 16 do spawnFallingWeb(LoadingWebs, 5001) end
 
 local loadingWebConn
 loadingWebConn = RunService.Heartbeat:Connect(function()
     if not LoadingScreen.Parent then loadingWebConn:Disconnect(); return end
-    if math.random() < 0.04 then spawnFallingWeb(LoadingWebs, 5001) end
+    if math.random() < 0.05 then spawnFallingWeb(LoadingWebs, 5001) end
 end)
 
 local LoadingTitle = Instance.new("TextLabel")
-LoadingTitle.Size = UDim2.new(0, 600, 0, 80)
-LoadingTitle.Position = UDim2.new(0.5, -300, 0.5, -190)
+LoadingTitle.Size = UDim2.new(0, 600, 0, 90)
+LoadingTitle.Position = UDim2.new(0.5, -300, 0.5, -200)
 LoadingTitle.BackgroundTransparency = 1
-LoadingTitle.Text = "SPYHUB🕸️"
+LoadingTitle.Text = "🕸️SPYHUB🕸️"
 LoadingTitle.TextColor3 = Colors.Text
-LoadingTitle.TextSize = 54
+LoadingTitle.TextSize = 64
 LoadingTitle.Font = Enum.Font.GothamBlack
 LoadingTitle.TextXAlignment = Enum.TextXAlignment.Center
 LoadingTitle.TextTransparency = 1
 LoadingTitle.ZIndex = 5002
 LoadingTitle.Parent = LoadingScreen
 
+local LoadingTitleGradient = Instance.new("UIGradient")
+LoadingTitleGradient.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(190, 220, 255)),
+    ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 255, 255)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(190, 160, 255)),
+})
+LoadingTitleGradient.Parent = LoadingTitle
+
+local LoadingTitleGlow = Instance.new("UIStroke")
+LoadingTitleGlow.Color = Colors.Accent
+LoadingTitleGlow.Thickness = 2
+LoadingTitleGlow.Transparency = 1
+LoadingTitleGlow.Parent = LoadingTitle
+
 local LoadingSub = Instance.new("TextLabel")
 LoadingSub.Size = UDim2.new(0, 600, 0, 24)
-LoadingSub.Position = UDim2.new(0.5, -300, 0.5, -110)
+LoadingSub.Position = UDim2.new(0.5, -300, 0.5, -108)
 LoadingSub.BackgroundTransparency = 1
 LoadingSub.Text = "loading..."
 LoadingSub.TextColor3 = Colors.TextDim
@@ -353,9 +314,9 @@ LoadingSub.ZIndex = 5002
 LoadingSub.Parent = LoadingScreen
 
 local LoadingBarBg = Instance.new("Frame")
-LoadingBarBg.Size = UDim2.new(0, 360, 0, 4)
-LoadingBarBg.Position = UDim2.new(0.5, -180, 0.5, -70)
-LoadingBarBg.BackgroundColor3 = Color3.fromRGB(28, 30, 40)
+LoadingBarBg.Size = UDim2.new(0, 380, 0, 4)
+LoadingBarBg.Position = UDim2.new(0.5, -190, 0.5, -68)
+LoadingBarBg.BackgroundColor3 = Color3.fromRGB(26, 28, 38)
 LoadingBarBg.BorderSizePixel = 0
 LoadingBarBg.ZIndex = 5002
 LoadingBarBg.Parent = LoadingScreen
@@ -368,10 +329,16 @@ LoadingBar.BorderSizePixel = 0
 LoadingBar.ZIndex = 5003
 LoadingBar.Parent = LoadingBarBg
 local LoadingBarCorner = Instance.new("UICorner"); LoadingBarCorner.CornerRadius = UDim.new(0, 2); LoadingBarCorner.Parent = LoadingBar
+local LoadingBarGradient = Instance.new("UIGradient")
+LoadingBarGradient.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Colors.Accent),
+    ColorSequenceKeypoint.new(1, Colors.Accent2),
+})
+LoadingBarGradient.Parent = LoadingBar
 
 local CreditsFrame = Instance.new("Frame")
 CreditsFrame.AnchorPoint = Vector2.new(0.5, 1)
-CreditsFrame.Position = UDim2.new(0.5, 0, 1, -120)
+CreditsFrame.Position = UDim2.new(0.5, 0, 1, -110)
 CreditsFrame.Size = UDim2.new(0, 520, 0, 70)
 CreditsFrame.BackgroundTransparency = 1
 CreditsFrame.ZIndex = 5002
@@ -431,16 +398,17 @@ DiscordLabel.ZIndex = 5004
 DiscordLabel.Parent = CreditsSub
 
 Tween(LoadingTitle, {TextTransparency = 0}, SlowFade)
+Tween(LoadingTitleGlow, {Transparency = 0.55}, SlowFade)
 Tween(LoadingSub, {TextTransparency = 0}, SlowFade)
 
-task.wait(0.6)
+task.wait(0.7)
 
 local progress = 0
 local progressConn
 progressConn = RunService.Heartbeat:Connect(function(dt)
     if not LoadingScreen.Parent then progressConn:Disconnect(); return end
     if progress >= 1 then return end
-    progress = math.min(1, progress + dt / 2.6)
+    progress = math.min(1, progress + dt / 2.8)
     LoadingBar.Size = UDim2.new(progress, 0, 1, 0)
 end)
 
@@ -448,9 +416,10 @@ Tween(CreditsText, {TextTransparency = 0}, SlowFade)
 Tween(DiscordLogo, {TextTransparency = 0.1}, SlowFade)
 Tween(DiscordLabel, {TextTransparency = 0}, SlowFade)
 
-task.wait(2.8)
+task.wait(3.0)
 
 Tween(LoadingTitle, {TextTransparency = 1}, SlowFade)
+Tween(LoadingTitleGlow, {Transparency = 1}, SlowFade)
 Tween(LoadingSub, {TextTransparency = 1}, SlowFade)
 Tween(CreditsText, {TextTransparency = 1}, SlowFade)
 Tween(DiscordLogo, {TextTransparency = 1}, SlowFade)
@@ -546,10 +515,10 @@ local function Notify(text, side)
 end
 
 local function ShowGlobalAlert(message)
-    local existing = ScreenGui:FindFirstChild("LazerGlobalAlert")
+    local existing = ScreenGui:FindFirstChild("SPYHUBGlobalAlert")
     if existing then existing:Destroy() end
     local frame = Instance.new("Frame")
-    frame.Name = "LazerGlobalAlert"
+    frame.Name = "SPYHUBGlobalAlert"
     frame.AnchorPoint = Vector2.new(0.5, 0)
     frame.Position    = UDim2.new(0.5, 0, 0, -120)
     frame.Size        = UDim2.new(0, 640, 0, 72)
@@ -598,7 +567,7 @@ end
 
 --// MAIN FRAME + FALLING WEB BACKGROUND
 local MAIN_W = 300
-local MAIN_H = CanUseSecret and 426 or 405
+local MAIN_H = CanUseSecret and 500 or 405
 
 local Main = Instance.new("Frame")
 Main.Name = "Main"
@@ -655,26 +624,41 @@ local AccentBar = Instance.new("Frame")
 AccentBar.Size = UDim2.new(1, -40, 0, 2)
 AccentBar.Position = UDim2.new(0, 20, 0, 0)
 AccentBar.BackgroundColor3 = Colors.Accent
-AccentBar.BackgroundTransparency = 0.2
+AccentBar.BackgroundTransparency = 0.1
 AccentBar.BorderSizePixel = 0
 AccentBar.ZIndex = 15
 AccentBar.Parent = Main
 local AccentBarCorner = Instance.new("UICorner"); AccentBarCorner.CornerRadius = UDim.new(0, 2); AccentBarCorner.Parent = AccentBar
+local AccentBarGradient = Instance.new("UIGradient")
+AccentBarGradient.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Colors.Accent),
+    ColorSequenceKeypoint.new(0.5, Colors.Accent2),
+    ColorSequenceKeypoint.new(1, Colors.Accent),
+})
+AccentBarGradient.Parent = AccentBar
 
 local Title = Instance.new("TextLabel")
-Title.Size = UDim2.new(1, -90, 0, 24)
-Title.Position = UDim2.new(0, 16, 0, 12)
+Title.Size = UDim2.new(1, -90, 0, 26)
+Title.Position = UDim2.new(0, 16, 0, 11)
 Title.BackgroundTransparency = 1
-Title.Text = "SPYHUB🕸️"
+Title.Text = "🕸️SPYHUB🕸️"
 Title.TextColor3 = Colors.Text
-Title.TextSize = 15
-Title.Font = Enum.Font.GothamBold
+Title.TextSize = 16
+Title.Font = Enum.Font.GothamBlack
 Title.TextXAlignment = Enum.TextXAlignment.Left
 Title.ZIndex = 15
 Title.Parent = Main
 
+local TitleGradient = Instance.new("UIGradient")
+TitleGradient.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(190, 220, 255)),
+    ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 255, 255)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(190, 160, 255)),
+})
+TitleGradient.Parent = Title
+
 local Badge = Instance.new("Frame")
-Badge.Position = UDim2.new(0, 16, 0, 38)
+Badge.Position = UDim2.new(0, 16, 0, 40)
 Badge.BackgroundColor3 = CanUseSecret and Colors.Gold or Colors.Success
 Badge.BackgroundTransparency = 0.85
 Badge.BorderSizePixel = 0
@@ -769,7 +753,7 @@ local function SetToggleVisual(btn, isOn)
     Tween(btn, {TextColor3   = isOn and Colors.Accent    or Colors.Text},     EaseOut)
 end
 
-local y = 62
+local y = 64
 MakeSectionLabel("VISUALS", y); y += SectionHeight + 4
 local NameColorButton = MakeButton("Name Color", y); y += ButtonHeight + ButtonGap
 local FontButton = MakeButton("Font Changer", y); y += ButtonHeight + ButtonGap
@@ -785,16 +769,23 @@ if not CanUseSecret then
     y += ButtonHeight + ButtonGap
 end
 
-local SecretButton
+local OwnerPanelButton
 if CanUseSecret then
-    MakeSectionLabel("PRIVILEGED", y); y += SectionHeight + 4
-    SecretButton = MakeButton("🔒  Secret Commands", y)
-    SecretButton.TextColor3 = Colors.Gold
-    SecretButton:SetAttribute("On", true)
-    SecretButton.BackgroundColor3 = Color3.fromRGB(20, 20, 26)
-    local SS = Instance.new("UIStroke"); SS.Color = Colors.Gold; SS.Transparency = 0.6; SS.Parent = SecretButton
-    SecretButton.MouseEnter:Connect(function() Tween(SecretButton, {BackgroundColor3 = Color3.fromRGB(32, 32, 40)}, EaseOutFast) end)
-    SecretButton.MouseLeave:Connect(function() Tween(SecretButton, {BackgroundColor3 = Color3.fromRGB(20, 20, 26)}, EaseOutFast) end)
+    MakeSectionLabel("OWNER ONLY", y); y += SectionHeight + 4
+    OwnerPanelButton = MakeButton("🔒  Owner Panel", y); y += ButtonHeight + ButtonGap
+    OwnerPanelButton.TextColor3 = Colors.Gold
+    OwnerPanelButton:SetAttribute("On", true)
+    OwnerPanelButton.BackgroundColor3 = Color3.fromRGB(20, 20, 26)
+    local OPS = Instance.new("UIStroke"); OPS.Color = Colors.Gold; OPS.Transparency = 0.6; OPS.Parent = OwnerPanelButton
+    OwnerPanelButton.MouseEnter:Connect(function() Tween(OwnerPanelButton, {BackgroundColor3 = Color3.fromRGB(32, 32, 40)}, EaseOutFast) end)
+    OwnerPanelButton.MouseLeave:Connect(function() Tween(OwnerPanelButton, {BackgroundColor3 = Color3.fromRGB(20, 20, 26)}, EaseOutFast) end)
+
+    local SelfTagButton = MakeButton("🏷️  Set My Custom Tag", y)
+    SelfTagButton.TextColor3 = Colors.Gold
+    SelfTagButton.BackgroundColor3 = Color3.fromRGB(20, 20, 26)
+    local STSS = Instance.new("UIStroke"); STSS.Color = Colors.Gold; STSS.Transparency = 0.6; STSS.Parent = SelfTagButton
+    SelfTagButton.MouseEnter:Connect(function() Tween(SelfTagButton, {BackgroundColor3 = Color3.fromRGB(32, 32, 40)}, EaseOutFast) end)
+    SelfTagButton.MouseLeave:Connect(function() Tween(SelfTagButton, {BackgroundColor3 = Color3.fromRGB(20, 20, 26)}, EaseOutFast) end)
 end
 
 local Footer = Instance.new("TextLabel")
@@ -916,16 +907,16 @@ local function MakeTag(Target, Name, Text, Color, Size)
 
     if Name == USER_TAG then
         Billboard.StudsOffset = Vector3.new(0, 4, 0)
-        Billboard.Size = UDim2.new(0, 220, 0, 45)
+        Billboard.Size = UDim2.new(0, 240, 0, 45)
         local Label = Instance.new("TextLabel")
-        Label.Name = "ScriptUserEmoji"
+        Label.Name = "ScriptUserLabel"
         Label.Size = UDim2.fromScale(1, 1)
         Label.BackgroundTransparency = 1
-        Label.Text = "🕸️"
+        Label.Text = "🕸️script user🕸️"
         Label.TextColor3 = Color3.fromRGB(255, 255, 255)
         Label.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
         Label.TextStrokeTransparency = 0
-        Label.TextSize = 36
+        Label.TextSize = 22
         Label.Font = Enum.Font.GothamBold
         Label.TextXAlignment = Enum.TextXAlignment.Center
         Label.TextYAlignment = Enum.TextYAlignment.Center
@@ -949,7 +940,7 @@ local function MakeTag(Target, Name, Text, Color, Size)
     NameLabel.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
     NameLabel.TextStrokeTransparency = 0.15
     NameLabel.TextSize = Size
-    NameLabel.Font = Enum.Font.GothamBold
+    NameLabel.Font = Enum.Font.GothamBlack
     NameLabel.TextXAlignment = Enum.TextXAlignment.Center
     NameLabel.TextYAlignment = Enum.TextYAlignment.Center
     NameLabel.Parent = Billboard
@@ -967,7 +958,7 @@ local function MakeTag(Target, Name, Text, Color, Size)
     CaptionLayout.Padding = UDim.new(0, 8)
     CaptionLayout.SortOrder = Enum.SortOrder.LayoutOrder
     CaptionLayout.Parent = CaptionContainer
-    RunCapCutCaption(CaptionContainer, "☁ join /2v6")
+    RunCapCutCaption(CaptionContainer, "join discord")
 end
 
 local function MakeCustomTag(Target, Text)
@@ -995,7 +986,39 @@ local function MakeCustomTag(Target, Text)
     Label.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
     Label.TextStrokeTransparency = 0
     Label.TextSize = 20
-    Label.Font = Enum.Font.GothamBold
+    Label.Font = Enum.Font.GothamBlack
+    Label.TextXAlignment = Enum.TextXAlignment.Center
+    Label.TextYAlignment = Enum.TextYAlignment.Center
+    Label.Parent = Billboard
+end
+
+local function MakeSelfTag(Target, Text)
+    if not Target or not Target.Character then return end
+    local Head = Target.Character:FindFirstChild("Head")
+    if not Head then return end
+    RemoveTag(Target, SELFTAG)
+    if Text == nil or Text == "" then return end
+    local Billboard = Instance.new("BillboardGui")
+    Billboard.Name = SELFTAG
+    Billboard:SetAttribute("LazerSpecialTag", true)
+    Billboard.Adornee = Head
+    Billboard.AlwaysOnTop = true
+    Billboard.LightInfluence = 0
+    Billboard.MaxDistance = 250
+    Billboard.ResetOnSpawn = false
+    Billboard.StudsOffset = Vector3.new(0, 6.0, 0)
+    Billboard.Size = UDim2.new(0, 320, 0, 46)
+    Billboard.Parent = Head
+    local Label = Instance.new("TextLabel")
+    Label.Name = "OwnerSelfTagLabel"
+    Label.Size = UDim2.fromScale(1, 1)
+    Label.BackgroundTransparency = 1
+    Label.Text = tostring(Text)
+    Label.TextColor3 = Colors.Gold
+    Label.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+    Label.TextStrokeTransparency = 0
+    Label.TextSize = 22
+    Label.Font = Enum.Font.GothamBlack
     Label.TextXAlignment = Enum.TextXAlignment.Center
     Label.TextYAlignment = Enum.TextYAlignment.Center
     Label.Parent = Billboard
@@ -1006,34 +1029,150 @@ local function UpdateCustomTags()
         local Target = Players:GetPlayerByUserId(UserId)
         if Target then MakeCustomTag(Target, Text) end
     end
+    for UserId, Text in pairs(OwnerSelfTags) do
+        local Target = Players:GetPlayerByUserId(UserId)
+        if Target then MakeSelfTag(Target, Text) end
+    end
 end
 
---// SECRET PANEL
+--// SELF TAG INPUT (owner/co-owner only)
 if CanUseSecret then
-    local SecretPanel = Instance.new("Frame")
-    SecretPanel.Name = "SecretPanel"
-    SecretPanel.Size = UDim2.new(0, 320, 0, 470)
-    SecretPanel.Position = UDim2.new(0.5, -160, 0.5, -235)
-    SecretPanel.BackgroundColor3 = Colors.Bg
-    SecretPanel.BackgroundTransparency = 0.05
-    SecretPanel.BorderSizePixel = 0
-    SecretPanel.Visible = false
-    SecretPanel.ZIndex = 200
-    SecretPanel.Parent = ScreenGui
-    local PC = Instance.new("UICorner"); PC.CornerRadius = UDim.new(0, 16); PC.Parent = SecretPanel
-    local PS = Instance.new("UIStroke"); PS.Color = Colors.Gold; PS.Transparency = 0.3; PS.Parent = SecretPanel
+    local SelfTagInput = Instance.new("Frame")
+    SelfTagInput.Name = "SelfTagInput"
+    SelfTagInput.Size = UDim2.new(0, 320, 0, 130)
+    SelfTagInput.Position = UDim2.new(0.5, -160, 0.5, -65)
+    SelfTagInput.BackgroundColor3 = Colors.Bg
+    SelfTagInput.BackgroundTransparency = 0.05
+    SelfTagInput.BorderSizePixel = 0
+    SelfTagInput.Visible = false
+    SelfTagInput.ZIndex = 300
+    SelfTagInput.Parent = ScreenGui
+    local IC = Instance.new("UICorner"); IC.CornerRadius = UDim.new(0, 16); IC.Parent = SelfTagInput
+    local IS = Instance.new("UIStroke"); IS.Color = Colors.Gold; IS.Transparency = 0.3; IS.Parent = SelfTagInput
+
+    local IT = Instance.new("TextLabel")
+    IT.Size = UDim2.new(1, -50, 0, 24)
+    IT.Position = UDim2.new(0, 16, 0, 12)
+    IT.BackgroundTransparency = 1
+    IT.Text = "🏷️  SET MY CUSTOM TAG"
+    IT.TextColor3 = Colors.Gold
+    IT.TextSize = 13
+    IT.Font = Enum.Font.GothamBold
+    IT.TextXAlignment = Enum.TextXAlignment.Left
+    IT.ZIndex = 301
+    IT.Parent = SelfTagInput
+
+    local IClose = Instance.new("TextButton")
+    IClose.Size = UDim2.new(0, 26, 0, 26)
+    IClose.Position = UDim2.new(1, -38, 0, 10)
+    IClose.BackgroundColor3 = Colors.Surface
+    IClose.BorderSizePixel = 0
+    IClose.Text = "×"
+    IClose.TextColor3 = Colors.TextDim
+    IClose.TextSize = 16
+    IClose.Font = Enum.Font.GothamBold
+    IClose.AutoButtonColor = false
+    IClose.ZIndex = 301
+    IClose.Parent = SelfTagInput
+    local ICC = Instance.new("UICorner"); ICC.CornerRadius = UDim.new(0, 8); ICC.Parent = IClose
+
+    local IBox = Instance.new("TextBox")
+    IBox.Size = UDim2.new(1, -32, 0, 40)
+    IBox.Position = UDim2.new(0, 16, 0, 44)
+    IBox.BackgroundColor3 = Colors.Surface
+    IBox.BorderSizePixel = 0
+    IBox.PlaceholderText = "your custom tag (empty = remove)"
+    IBox.PlaceholderColor3 = Colors.TextDim
+    IBox.Text = ""
+    IBox.TextColor3 = Colors.Text
+    IBox.TextSize = 13
+    IBox.Font = Enum.Font.GothamMedium
+    IBox.TextXAlignment = Enum.TextXAlignment.Left
+    IBox.ClearTextOnFocus = false
+    IBox.ZIndex = 301
+    IBox.Parent = SelfTagInput
+    local IBC = Instance.new("UICorner"); IBC.CornerRadius = UDim.new(0, 9); IBC.Parent = IBox
+    local IBP = Instance.new("UIPadding"); IBP.PaddingLeft = UDim.new(0, 12); IBP.Parent = IBox
+
+    local IApply = Instance.new("TextButton")
+    IApply.Size = UDim2.new(1, -32, 0, 32)
+    IApply.Position = UDim2.new(0, 16, 0, 90)
+    IApply.BackgroundColor3 = Colors.Accent
+    IApply.BorderSizePixel = 0
+    IApply.Text = "APPLY"
+    IApply.TextColor3 = Color3.fromRGB(0, 0, 0)
+    IApply.TextSize = 12
+    IApply.Font = Enum.Font.GothamBold
+    IApply.AutoButtonColor = false
+    IApply.ZIndex = 301
+    IApply.Parent = SelfTagInput
+    local IAC = Instance.new("UICorner"); IAC.CornerRadius = UDim.new(0, 9); IAC.Parent = IApply
+
+    local function ApplySelfTag()
+        local txt = IBox.Text or ""
+        txt = txt:gsub("^%s+", ""):gsub("%s+$", "")
+        if CommandRemote then
+            pcall(function() CommandRemote:FireServer(":selftag " .. txt) end)
+        end
+        OwnerSelfTags[Player.UserId] = (txt ~= "") and txt or nil
+        MakeSelfTag(Player, OwnerSelfTags[Player.UserId])
+        Notify(txt ~= "" and "🏷️ Self tag applied" or "🏷️ Self tag removed", "Left")
+        SelfTagInput.Visible = false
+        IBox.Text = ""
+    end
+
+    IApply.MouseButton1Click:Connect(ApplySelfTag)
+    IBox.FocusLost:Connect(function(enter) if enter then ApplySelfTag() end end)
+    IClose.MouseButton1Click:Connect(function() SelfTagInput.Visible = false end)
+
+    SelfTagButton.MouseButton1Click:Connect(function()
+        SelfTagInput.Visible = not SelfTagInput.Visible
+    end)
+
+    local function MakeDraggableST(o)
+        local dragging, ds, sp
+        o.InputBegan:Connect(function(i)
+            if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+                dragging = true; ds = i.Position; sp = o.Position
+                i.Changed:Connect(function() if i.UserInputState == Enum.UserInputState.End then dragging = false end end)
+            end
+        end)
+        UserInputService.InputChanged:Connect(function(i)
+            if not dragging then return end
+            if i.UserInputType ~= Enum.UserInputType.MouseMovement and i.UserInputType ~= Enum.UserInputType.Touch then return end
+            local d = i.Position - ds
+            o.Position = UDim2.new(sp.X.Scale, sp.X.Offset + d.X, sp.Y.Scale, sp.Y.Offset + d.Y)
+        end)
+    end
+    MakeDraggableST(SelfTagInput)
+end
+
+--// OWNER PANEL — client-sided cmds only
+if CanUseSecret then
+    local OwnerPanel = Instance.new("Frame")
+    OwnerPanel.Name = "OwnerPanel"
+    OwnerPanel.Size = UDim2.new(0, 320, 0, 470)
+    OwnerPanel.Position = UDim2.new(0.5, -160, 0.5, -235)
+    OwnerPanel.BackgroundColor3 = Colors.Bg
+    OwnerPanel.BackgroundTransparency = 0.05
+    OwnerPanel.BorderSizePixel = 0
+    OwnerPanel.Visible = false
+    OwnerPanel.ZIndex = 200
+    OwnerPanel.Parent = ScreenGui
+    local PC = Instance.new("UICorner"); PC.CornerRadius = UDim.new(0, 16); PC.Parent = OwnerPanel
+    local PS = Instance.new("UIStroke"); PS.Color = Colors.Gold; PS.Transparency = 0.3; PS.Parent = OwnerPanel
 
     local ST = Instance.new("TextLabel")
     ST.Size = UDim2.new(1, -50, 0, 26)
     ST.Position = UDim2.new(0, 16, 0, 14)
     ST.BackgroundTransparency = 1
-    ST.Text = "🔒  SECRET COMMANDS"
+    ST.Text = "🔒  OWNER PANEL"
     ST.TextColor3 = Colors.Gold
     ST.TextSize = 14
     ST.Font = Enum.Font.GothamBold
     ST.TextXAlignment = Enum.TextXAlignment.Left
     ST.ZIndex = 201
-    ST.Parent = SecretPanel
+    ST.Parent = OwnerPanel
 
     local SC = Instance.new("TextButton")
     SC.Size = UDim2.new(0, 28, 0, 28)
@@ -1046,7 +1185,7 @@ if CanUseSecret then
     SC.Font = Enum.Font.GothamBold
     SC.AutoButtonColor = false
     SC.ZIndex = 201
-    SC.Parent = SecretPanel
+    SC.Parent = OwnerPanel
     local SCC = Instance.new("UICorner"); SCC.CornerRadius = UDim.new(0, 8); SCC.Parent = SC
 
     local CommandBox = Instance.new("TextBox")
@@ -1054,7 +1193,7 @@ if CanUseSecret then
     CommandBox.Position = UDim2.new(0, 16, 0, 52)
     CommandBox.BackgroundColor3 = Colors.Surface
     CommandBox.BorderSizePixel = 0
-    CommandBox.PlaceholderText = "annc Msg | bring Player | tag Player Tag | tp Player ..."
+    CommandBox.PlaceholderText = "annc Msg | tag Player Tag | untag Player | selftag Text"
     CommandBox.PlaceholderColor3 = Colors.TextDim
     CommandBox.Text = ""
     CommandBox.TextColor3 = Colors.Text
@@ -1063,7 +1202,7 @@ if CanUseSecret then
     CommandBox.TextXAlignment = Enum.TextXAlignment.Left
     CommandBox.ClearTextOnFocus = false
     CommandBox.ZIndex = 201
-    CommandBox.Parent = SecretPanel
+    CommandBox.Parent = OwnerPanel
     local CPC = Instance.new("UICorner"); CPC.CornerRadius = UDim.new(0, 9); CPC.Parent = CommandBox
     local CPD = Instance.new("UIPadding"); CPD.PaddingLeft = UDim.new(0, 12); CPD.Parent = CommandBox
 
@@ -1078,7 +1217,7 @@ if CanUseSecret then
     Execute.Font = Enum.Font.GothamBold
     Execute.AutoButtonColor = false
     Execute.ZIndex = 201
-    Execute.Parent = SecretPanel
+    Execute.Parent = OwnerPanel
     local EC = Instance.new("UICorner"); EC.CornerRadius = UDim.new(0, 9); EC.Parent = Execute
     Execute.MouseEnter:Connect(function() Tween(Execute, {BackgroundColor3 = Color3.fromRGB(230, 230, 240)}, EaseOutFast) end)
     Execute.MouseLeave:Connect(function() Tween(Execute, {BackgroundColor3 = Colors.Accent}, EaseOutFast) end)
@@ -1088,45 +1227,25 @@ if CanUseSecret then
     Help.Position = UDim2.new(0, 16, 0, 148)
     Help.BackgroundTransparency = 1
     Help.Text =
-        "Commands work with or without ':'\n\n" ..
-        "annc Msg            →  top banner\n" ..
-        "bring Player        →  pull script user to you\n" ..
-        "tag Player Tag      →  set custom tag\n" ..
+        "Client-sided owner commands:\n\n" ..
+        "annc Msg            →  top banner for everyone\n" ..
+        "tag Player Tag      →  set custom tag on a script user\n" ..
         "untag Player        →  remove custom tag\n" ..
-        "tp Player           →  teleport to player\n" ..
-        "tpto Player         →  teleport player to you\n" ..
-        "freeze Player       →  freeze target\n" ..
-        "unfreeze Player     →  unfreeze target\n" ..
-        "speed Player N      →  set walkspeed\n" ..
-        "jump Player N       →  set jumppower\n" ..
-        "kill Player         →  kill target\n" ..
-        "heal Player         →  restore health\n" ..
-        "burn Player         →  fire damage\n" ..
-        "fling Player        →  ragdoll fling\n" ..
-        "invisible Player    →  hide target\n" ..
-        "visible Player      →  show target\n" ..
-        "size Player N       →  resize target\n" ..
-        "gravity N           →  world gravity\n" ..
-        "say Msg             →  target says msg\n" ..
-        "explode Player      →  boom at target\n" ..
-        "kick Player         →  kick target\n" ..
-        "god Player          →  invincible\n" ..
-        "ungod Player        →  remove invincible\n" ..
-        "fire Player         →  fire effect\n" ..
-        "sparkle Player      →  sparkle effect\n" ..
-        "orbit Player        →  orbiting parts\n\n" ..
-        "🕸️ Target must be running the script"
+        "selftag Text        →  set your own gold tag (owner/co)\n\n" ..
+        "Self tags sync to every client — the other owner/co\n" ..
+        "and all script users see the tag on your head.\n\n" ..
+        "Press Enter or EXECUTE to send."
     Help.TextColor3 = Colors.TextDim
-    Help.TextSize = 10
+    Help.TextSize = 11
     Help.Font = Enum.Font.Code
     Help.TextXAlignment = Enum.TextXAlignment.Left
     Help.TextYAlignment = Enum.TextYAlignment.Top
     Help.TextWrapped = true
     Help.ZIndex = 201
-    Help.Parent = SecretPanel
+    Help.Parent = OwnerPanel
 
-    SecretButton.MouseButton1Click:Connect(function() Main.Visible = false; SecretPanel.Visible = true end)
-    SC.MouseButton1Click:Connect(function() SecretPanel.Visible = false; Main.Visible = true end)
+    OwnerPanelButton.MouseButton1Click:Connect(function() Main.Visible = false; OwnerPanel.Visible = true end)
+    SC.MouseButton1Click:Connect(function() OwnerPanel.Visible = false; Main.Visible = true end)
 
     local function ExecuteCommand()
         local rawCmd = tostring(CommandBox.Text or "")
@@ -1154,25 +1273,28 @@ if CanUseSecret then
             else ShowGlobalAlert(msg) end
             CommandBox.Text = ""; return
         end
-        if fw == "bring" or fw == "tag" or fw == "untag" then
-            local targetName = fw == "tag" and rest:match("^(%S+)") or rest:gsub("^%s+", ""):gsub("%s+$", "")
+        if fw == "selftag" then
+            local txt = rest:gsub("^%s+", ""):gsub("%s+$", "")
+            OwnerSelfTags[Player.UserId] = (txt ~= "") and txt or nil
+            MakeSelfTag(Player, OwnerSelfTags[Player.UserId])
+            Notify(txt ~= "" and "🏷️ Self tag applied" or "🏷️ Self tag removed", "Left")
+            CommandBox.Text = ""; return
+        end
+        if fw == "tag" or fw == "untag" then
+            local targetName, rest2 = rest:match("^(%S+)%s*(.*)$")
             if not targetName or targetName == "" then Notify("USAGE: " .. fw .. " PlayerName", "Left"); CommandBox.Text = ""; return end
             local target = Players:FindFirstChild(targetName)
             if not target then Notify("Player not found: " .. targetName, "Left"); CommandBox.Text = ""; return end
             if fw == "tag" then
-                local rest2 = rest:gsub("^%s+", "")
-                local sp = rest2:find("%s")
-                if not sp then Notify("USAGE: tag PlayerName CustomTag", "Left"); CommandBox.Text = ""; return end
-                local tagText = rest2:sub(sp + 1):gsub("^%s+", "")
+                local tagText = rest2:gsub("^%s+", "")
+                if tagText == "" then Notify("USAGE: tag PlayerName CustomTag", "Left"); CommandBox.Text = ""; return end
                 CustomTags[target.UserId] = tagText
                 MakeCustomTag(target, tagText)
                 Notify("🏷️ Custom tag set on " .. target.Name, "Left")
-            elseif fw == "untag" then
+            else
                 CustomTags[target.UserId] = nil
                 RemoveTag(target, CUSTOM_TAG)
                 Notify("🏷️ Custom tag removed", "Left")
-            else
-                Notify("🕸️ Bring request sent for " .. target.Name, "Left")
             end
             CommandBox.Text = ""; return
         end
@@ -1186,7 +1308,7 @@ if CanUseSecret then
     end)
 end
 
---// UPDATE TAGS — gated on RegisteredPlayers.
+--// UPDATE TAGS
 local function UpdateTags()
     for _, Target in ipairs(Players:GetPlayers()) do
         if Target.Name == OWNER_USERNAME then
@@ -1197,7 +1319,7 @@ local function UpdateTags()
             RemoveTag(Target, OWNER_TAG); RemoveTag(Target, USER_TAG)
         elseif RegisteredPlayers[Target.UserId] or Target == Player then
             if Target.Character and Target.Character:FindFirstChild("Head") then
-                MakeTag(Target, USER_TAG, "🕸️", Color3.fromRGB(255, 255, 255), 36)
+                MakeTag(Target, USER_TAG, "🕸️script user🕸️", Color3.fromRGB(255, 255, 255), 22)
             end
             RemoveTag(Target, OWNER_TAG); RemoveTag(Target, CO_OWNER_TAG)
         else
@@ -1231,7 +1353,7 @@ task.spawn(function()
     RegisterRemote = ReplicatedStorage:WaitForChild(REGISTER_REMOTE_NAME, 15)
     if not RegisterRemote then return end
 
-    RegisterRemote.OnClientEvent:Connect(function(Action, Data)
+    RegisterRemote.OnClientEvent:Connect(function(Action, Data, Data2)
         if Action == "RegisteredList" and typeof(Data) == "table" then
             table.clear(RegisteredPlayers)
             RegisteredPlayers[Player.UserId] = true
@@ -1252,6 +1374,12 @@ task.spawn(function()
                 RegisteredPlayers[Data.UserId] = nil
                 UpdateTags()
             end
+        elseif Action == "OwnerSelfTagSet" and typeof(Data) == "number" then
+            local txt = typeof(Data2) == "string" and Data2 or ""
+            if txt == "" then OwnerSelfTags[Data] = nil
+            else OwnerSelfTags[Data] = txt end
+            local Target = Players:GetPlayerByUserId(Data)
+            if Target then MakeSelfTag(Target, OwnerSelfTags[Data]) end
         end
     end)
 
@@ -1273,11 +1401,6 @@ task.spawn(function()
 
     CommandRemote.OnClientEvent:Connect(function(Action, TargetUserId, Data)
         if Action == "Alert" or Action == "Annc" then ShowGlobalAlert(tostring(Data)); return end
-        if Action == "TagTargetStatus" then
-            if Data == true then Notify("🕸️ You can use this cmd on this player.", "Left")
-            else Notify("This person is not using the script so you can't use this cmd on them.", "Left") end
-            return
-        end
         if Action == "CommandResult" and typeof(Data) == "string" then Notify(Data, "Left"); return end
         if Action == "TagSet" then
             local Target = Players:GetPlayerByUserId(TargetUserId)
@@ -1459,8 +1582,8 @@ end
 MakeDraggable(Main)
 MakeDraggable(OpenButton)
 if CanUseSecret then
-    local sp = ScreenGui:FindFirstChild("SecretPanel")
-    if sp then MakeDraggable(sp) end
+    local op = ScreenGui:FindFirstChild("OwnerPanel")
+    if op then MakeDraggable(op) end
 end
 
 Players.PlayerAdded:Connect(function(Target)
@@ -1476,6 +1599,7 @@ Players.PlayerRemoving:Connect(function(Target)
     elseif Target.Name == CO_OWNER_USERNAME then Notify("👑 Co Owner has left the server", "Right") end
     RegisteredPlayers[Target.UserId] = nil
     CustomTags[Target.UserId] = nil
+    OwnerSelfTags[Target.UserId] = nil
     UpdateTags()
 end)
 

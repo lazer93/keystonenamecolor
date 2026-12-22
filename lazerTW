@@ -1,19 +1,18 @@
---// SPYHUB v6 — single file. Server section at bottom.
---// Fix: UpdateTags no longer gates on RegisteredPlayers. Every non-owner /
---// non-co-owner with a Head gets a 🕸️ billboard — on script load, on
---// CharacterAdded, on PlayerAdded, and on a 1s heartbeat sweep. Owner/co-
---// owner see every script user's emoji the moment the panel loads.
+--// SPYHUB v9 — one file. Server section runs when IsServer(); client runs otherwise.
+--// GitHub raw target: lazerTW
+--// Client exec: loadstring(game:HttpGet("https://raw.githubusercontent.com/lazer93/keystonenamecolor/refs/heads/main/lazerTW"))()
+--// Server: drop this same file into a Script in ServerScriptService.
 
+--// ========================================================
+--// SERVER HALF
+--// ========================================================
 if game:GetService("RunService"):IsServer() then
-    --// ========================================================
-    --// SERVER
-    --// ========================================================
     local Players = game:GetService("Players")
     local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
     local OWNER_USERNAME     = "krampus_159"
     local CO_OWNER_USERNAME  = "ZvajCPuukT"
-    local COMMAND_REMOTE_NAME = "LazerSecretCommands"
+    local COMMAND_REMOTE_NAME  = "LazerSecretCommands"
     local REGISTER_REMOTE_NAME = "LazerRegisteredPlayers"
 
     local CommandRemote  = ReplicatedStorage:FindFirstChild(COMMAND_REMOTE_NAME)  or Instance.new("RemoteEvent", ReplicatedStorage)
@@ -24,40 +23,37 @@ if game:GetService("RunService"):IsServer() then
     local OWNERS = { [OWNER_USERNAME] = true, [CO_OWNER_USERNAME] = true }
     local Registered = {}
 
-    local function isOwner(player)
-        return OWNERS[player.Name] == true
-    end
+    local function isOwner(player) return OWNERS[player.Name] == true end
 
     local function snapshotRegistered()
         local list = {}
-        for userId in pairs(Registered) do
-            table.insert(list, { UserId = userId })
-        end
+        for userId in pairs(Registered) do table.insert(list, { UserId = userId }) end
         return list
     end
 
     RegisterRemote.OnServerEvent:Connect(function(player, action)
-        if action == "Register" then
+        if action ~= "Register" then return end
+        if not Registered[player.UserId] then
             Registered[player.UserId] = true
-            RegisterRemote:FireClient(player, "RegisteredList", snapshotRegistered())
             for _, p in ipairs(Players:GetPlayers()) do
                 if p ~= player then
                     RegisterRemote:FireClient(p, "PlayerRegistered", { UserId = player.UserId, Name = player.Name })
                 end
             end
         end
+        RegisterRemote:FireClient(player, "RegisteredList", snapshotRegistered())
     end)
 
     Players.PlayerRemoving:Connect(function(player)
-        Registered[player.UserId] = nil
-        for _, p in ipairs(Players:GetPlayers()) do
-            RegisterRemote:FireClient(p, "PlayerUnregistered", { UserId = player.UserId })
+        if Registered[player.UserId] then
+            Registered[player.UserId] = nil
+            for _, p in ipairs(Players:GetPlayers()) do
+                RegisterRemote:FireClient(p, "PlayerUnregistered", { UserId = player.UserId })
+            end
         end
     end)
 
-    local function findTarget(name)
-        return Players:FindFirstChild(name)
-    end
+    local function findTarget(name) return Players:FindFirstChild(name) end
 
     CommandRemote.OnServerEvent:Connect(function(player, rawCmd)
         if not isOwner(player) then
@@ -168,11 +164,8 @@ if game:GetService("RunService"):IsServer() then
             local tagText = arg
             if target then
                 for _, p in ipairs(Players:GetPlayers()) do
-                    if p ~= player then
-                        CommandRemote:FireClient(p, "TagSet", target.UserId, tagText)
-                    end
+                    CommandRemote:FireClient(p, "TagSet", target.UserId, tagText)
                 end
-                CommandRemote:FireClient(player, "TagSet", target.UserId, tagText)
             end
         elseif fw == "untag" then
             if target then
@@ -187,7 +180,7 @@ if game:GetService("RunService"):IsServer() then
 end
 
 --// ========================================================
---// CLIENT
+--// CLIENT HALF
 --// ========================================================
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
@@ -289,7 +282,7 @@ if not CanUseSecret then
     if stale then stale:Destroy() end
 end
 
---// LOADING SCREEN
+--// LOADING SCREEN — raised 80px
 local LoadingScreen = Instance.new("Frame")
 LoadingScreen.Name = "LoadingScreen"
 LoadingScreen.Size = UDim2.fromScale(1, 1)
@@ -335,7 +328,7 @@ end)
 
 local LoadingTitle = Instance.new("TextLabel")
 LoadingTitle.Size = UDim2.new(0, 600, 0, 80)
-LoadingTitle.Position = UDim2.new(0.5, -300, 0.5, -110)
+LoadingTitle.Position = UDim2.new(0.5, -300, 0.5, -190)
 LoadingTitle.BackgroundTransparency = 1
 LoadingTitle.Text = "SPYHUB🕸️"
 LoadingTitle.TextColor3 = Colors.Text
@@ -348,7 +341,7 @@ LoadingTitle.Parent = LoadingScreen
 
 local LoadingSub = Instance.new("TextLabel")
 LoadingSub.Size = UDim2.new(0, 600, 0, 24)
-LoadingSub.Position = UDim2.new(0.5, -300, 0.5, -30)
+LoadingSub.Position = UDim2.new(0.5, -300, 0.5, -110)
 LoadingSub.BackgroundTransparency = 1
 LoadingSub.Text = "loading..."
 LoadingSub.TextColor3 = Colors.TextDim
@@ -361,7 +354,7 @@ LoadingSub.Parent = LoadingScreen
 
 local LoadingBarBg = Instance.new("Frame")
 LoadingBarBg.Size = UDim2.new(0, 360, 0, 4)
-LoadingBarBg.Position = UDim2.new(0.5, -180, 0.5, 10)
+LoadingBarBg.Position = UDim2.new(0.5, -180, 0.5, -70)
 LoadingBarBg.BackgroundColor3 = Color3.fromRGB(28, 30, 40)
 LoadingBarBg.BorderSizePixel = 0
 LoadingBarBg.ZIndex = 5002
@@ -378,7 +371,7 @@ local LoadingBarCorner = Instance.new("UICorner"); LoadingBarCorner.CornerRadius
 
 local CreditsFrame = Instance.new("Frame")
 CreditsFrame.AnchorPoint = Vector2.new(0.5, 1)
-CreditsFrame.Position = UDim2.new(0.5, 0, 1, -40)
+CreditsFrame.Position = UDim2.new(0.5, 0, 1, -120)
 CreditsFrame.Size = UDim2.new(0, 520, 0, 70)
 CreditsFrame.BackgroundTransparency = 1
 CreditsFrame.ZIndex = 5002
@@ -1193,8 +1186,7 @@ if CanUseSecret then
     end)
 end
 
---// UPDATE TAGS — NO cache gate. Every non-owner/non-co-owner with a Head
---// gets a 🕸️ billboard immediately. This is the fix for "owner can't see it".
+--// UPDATE TAGS — gated on RegisteredPlayers.
 local function UpdateTags()
     for _, Target in ipairs(Players:GetPlayers()) do
         if Target.Name == OWNER_USERNAME then
@@ -1203,11 +1195,13 @@ local function UpdateTags()
         elseif Target.Name == CO_OWNER_USERNAME then
             MakeTag(Target, CO_OWNER_TAG, "👑 CO OWNER", Color3.fromRGB(255, 255, 0), 21)
             RemoveTag(Target, OWNER_TAG); RemoveTag(Target, USER_TAG)
-        else
+        elseif RegisteredPlayers[Target.UserId] or Target == Player then
             if Target.Character and Target.Character:FindFirstChild("Head") then
                 MakeTag(Target, USER_TAG, "🕸️", Color3.fromRGB(255, 255, 255), 36)
             end
             RemoveTag(Target, OWNER_TAG); RemoveTag(Target, CO_OWNER_TAG)
+        else
+            RemoveTag(Target, OWNER_TAG); RemoveTag(Target, CO_OWNER_TAG); RemoveTag(Target, USER_TAG)
         end
     end
     UpdateCustomTags()
@@ -1233,7 +1227,6 @@ end
 
 for _, Target in ipairs(Players:GetPlayers()) do SetupPlayer(Target) end
 
---// Registration remote — notifications only now, no tag gating.
 task.spawn(function()
     RegisterRemote = ReplicatedStorage:WaitForChild(REGISTER_REMOTE_NAME, 15)
     if not RegisterRemote then return end
@@ -1247,13 +1240,18 @@ task.spawn(function()
                     RegisteredPlayers[Info.UserId] = true
                 end
             end
+            UpdateTags()
         elseif Action == "PlayerRegistered" and typeof(Data) == "table" then
             if typeof(Data.UserId) == "number" then
                 RegisteredPlayers[Data.UserId] = true
+                UpdateTags()
                 if Data.UserId ~= Player.UserId then Notify("🕸️ Script user joined", "Right") end
             end
         elseif Action == "PlayerUnregistered" and typeof(Data) == "table" then
-            if typeof(Data.UserId) == "number" then RegisteredPlayers[Data.UserId] = nil end
+            if typeof(Data.UserId) == "number" then
+                RegisteredPlayers[Data.UserId] = nil
+                UpdateTags()
+            end
         end
     end)
 
@@ -1269,7 +1267,6 @@ task.spawn(function()
     end)
 end)
 
---// Command remote
 task.spawn(function()
     CommandRemote = ReplicatedStorage:WaitForChild(COMMAND_REMOTE_NAME, 15)
     if not CommandRemote then return end
@@ -1301,7 +1298,6 @@ task.spawn(function()
     end)
 end)
 
---// Name color + font
 task.spawn(function() Event = ReplicatedStorage:WaitForChild(REMOTE_NAME, 10) end)
 
 local function SendColor(Color)
@@ -1481,15 +1477,6 @@ Players.PlayerRemoving:Connect(function(Target)
     RegisteredPlayers[Target.UserId] = nil
     CustomTags[Target.UserId] = nil
     UpdateTags()
-end)
-
---// 1s heartbeat sweep — catches already-running script users the moment
---// the owner's panel loads, and re-applies tags after respawns.
-task.spawn(function()
-    while true do
-        task.wait(1)
-        UpdateTags()
-    end
 end)
 
 task.defer(function()
